@@ -130,6 +130,584 @@ const BRAND_STYLES = `
 `;
 
 // ضع رابط Google Apps Script المنتهي بـ /exec هنا مرة واحدة فقط قبل الرفع على GitHub
+
+// ============================================================================
+// محرك تصدير PDF الاحترافي (بدون مكتبات خارجية — يدعم العربية وخط ثمانية والشعار وQR)
+// ============================================================================
+function cleanTimeLabel(val) {
+  if (!val) return '';
+  const s = String(val).trim();
+  if (/^\d{1,2}:\d{2}/.test(s)) return s.slice(0, 5);
+  const m = s.match(/T(\d{2}:\d{2})/);
+  if (m) return m[1];
+  if (s.includes('1899')) return '';
+  return s;
+}
+
+function loadImgAsync(src) {
+  return new Promise((resolve) => {
+    if (!src) return resolve(null);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = String(text || '').split(/\s+/);
+  let line = '';
+  let curY = y;
+  for (let i = 0; i < words.length; i++) {
+    const testLine = line ? line + ' ' + words[i] : words[i];
+    if (ctx.measureText(testLine).width > maxWidth && line) {
+      ctx.fillText(line, x, curY);
+      line = words[i];
+      curY += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  if (line) ctx.fillText(line, x, curY);
+  return curY + lineHeight;
+}
+
+function drawQrOnCanvas(ctx, value, x, y, size, color = '#81383C') {
+  const matrix = encodeQRv2L(String(value || 'DAQQAQ'));
+  const N = matrix.length;
+  const pad = 2;
+  const total = N + pad * 2;
+  const cell = size / total;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(x, y, size, size);
+  ctx.fillStyle = color;
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      if (matrix[r][c] === 1) {
+        ctx.fillRect(x + (c + pad) * cell, y + (r + pad) * cell, Math.ceil(cell), Math.ceil(cell));
+      }
+    }
+  }
+}
+
+function buildMultiPagePdfBlob(canvases, orientation = 'portrait') {
+  const pageW = orientation === 'landscape' ? 841.89 : 595.28;
+  const pageH = orientation === 'landscape' ? 595.28 : 841.89;
+  const enc = new TextEncoder();
+  const chunks = [];
+  let offset = 0;
+  const pushBytes = (u8) => { chunks.push(u8); offset += u8.length; };
+  const pushStr = (s) => pushBytes(enc.encode(s));
+
+  pushStr('%PDF-1.4\n');
+  pushBytes(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+  const offsets = [0];
+  const objCount = 2 + canvases.length * 3;
+  const pageIds = [];
+  for (let i = 0; i < canvases.length; i++) pageIds.push(3 + i * 3);
+
+  offsets[1] = offset;
+  pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+  offsets[2] = offset;
+  pushStr(`2 0 obj\n<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${canvases.length} >>\nendobj\n`);
+
+  canvases.forEach((canvas, idx) => {
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.93);
+    const binStr = atob(dataUrl.split(',')[1]);
+    const jpgBytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) jpgBytes[i] = binStr.charCodeAt(i);
+
+    const pageObjId = 3 + idx * 3;
+    const contentObjId = pageObjId + 1;
+    const imgObjId = pageObjId + 2;
+
+    offsets[pageObjId] = offset;
+    pushStr(`${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Resources << /XObject << /Im0 ${imgObjId} 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`);
+
+    const contentStream = `q\n${pageW.toFixed(2)} 0 0 ${pageH.toFixed(2)} 0 0 cm\n/Im0 Do\nQ\n`;
+    offsets[contentObjId] = offset;
+    pushStr(`${contentObjId} 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`);
+
+    offsets[imgObjId] = offset;
+    pushStr(`${imgObjId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpgBytes.length} >>\nstream\n`);
+    pushBytes(jpgBytes);
+    pushStr('\nendstream\nendobj\n');
+  });
+
+  const xrefStart = offset;
+  pushStr(`xref\n0 ${objCount + 1}\n0000000000 65535 f \n`);
+  for (let i = 1; i <= objCount; i++) {
+    pushStr(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
+  }
+  pushStr(`trailer\n<< /Size ${objCount + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+
+function downloadPdfBlob(blob, filename, previewPages = [], orientation = 'portrait') {
+  const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = safeName;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 6000);
+  } catch {}
+  try {
+    window.dispatchEvent(new CustomEvent('daqqaq-pdf-ready', { detail: { blob, filename: safeName, pages: previewPages, orientation } }));
+  } catch {}
+}
+
+async function exportCertificatePdf(cert) {
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  const W = 1654, H = 1169;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.direction = 'rtl';
+
+  ctx.fillStyle = '#F9F2E6';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = '#81383C';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(42, 42, W - 84, H - 84);
+  ctx.strokeStyle = '#B69A6E';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(64, 64, W - 128, H - 128);
+  ctx.strokeStyle = 'rgba(182,154,110,0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(78, 78, W - 156, H - 156);
+
+  [[94, 94], [W - 94, 94], [94, H - 94], [W - 94, H - 94]].forEach(([cx, cy]) => {
+    ctx.fillStyle = '#81383C';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 18); ctx.lineTo(cx + 18, cy); ctx.lineTo(cx, cy + 18); ctx.lineTo(cx - 18, cy);
+    ctx.closePath(); ctx.fill();
+  });
+
+  const logo = await loadImgAsync(LOGO_BURGUNDY);
+  if (logo) ctx.drawImage(logo, (W - 148) / 2, 108, 148, 148);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#694926';
+  ctx.font = 'bold 28px Thmanyah, Tajawal, Cairo, sans-serif';
+  ctx.fillText(cert.orgName || 'جامع الدقاق — دمشق • الحلقات القرآنية التربوية', W / 2, 296);
+
+  ctx.fillStyle = '#81383C';
+  ctx.font = 'bold 68px ThmanyahDisplay, Thmanyah, serif';
+  ctx.fillText(cert.title || 'شهادة شكر وتقدير', W / 2, 390);
+
+  ctx.strokeStyle = '#B69A6E';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(W / 2 - 220, 418); ctx.lineTo(W / 2 + 220, 418); ctx.stroke();
+
+  ctx.fillStyle = '#694926';
+  ctx.font = '500 30px Thmanyah, Tajawal, Cairo, sans-serif';
+  drawWrappedText(ctx, cert.intro || '', W / 2, 480, W - 320, 46);
+
+  ctx.fillStyle = 'rgba(129,56,60,0.08)';
+  ctx.fillRect(W / 2 - 420, 540, 840, 104);
+  ctx.strokeStyle = '#B69A6E';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 420, 540); ctx.lineTo(W / 2 + 420, 540);
+  ctx.moveTo(W / 2 - 420, 644); ctx.lineTo(W / 2 + 420, 644);
+  ctx.stroke();
+
+  ctx.fillStyle = '#81383C';
+  ctx.font = 'bold 54px ThmanyahDisplay, Thmanyah, serif';
+  ctx.fillText(cert.studentName || '', W / 2, 610);
+
+  ctx.fillStyle = '#3E2723';
+  ctx.font = '500 32px Thmanyah, Tajawal, Cairo, sans-serif';
+  const afterBodyY = drawWrappedText(ctx, cert.body || '', W / 2, 712, W - 300, 50);
+
+  if (cert.grade) {
+    const gy = Math.min(afterBodyY + 18, 860);
+    ctx.fillStyle = '#81383C';
+    ctx.fillRect(W / 2 - 230, gy - 36, 460, 56);
+    ctx.fillStyle = '#F9F2E6';
+    ctx.font = 'bold 28px Thmanyah, Tajawal, Cairo, sans-serif';
+    ctx.fillText(`التقدير: ${cert.grade}`, W / 2, gy);
+  }
+
+  const footY = 985;
+  ctx.fillStyle = '#694926';
+  ctx.font = 'bold 26px Thmanyah, Tajawal, Cairo, sans-serif';
+  ctx.fillText(cert.rightSigTitle || 'شيخ الحلقة', W - 330, footY);
+  ctx.fillText(`تاريخ الإصدار: ${cert.date || todayStr()}`, W / 2, footY + 14);
+  ctx.fillText(cert.leftSigTitle || 'إدارة جامع الدقاق', 330, footY);
+
+  ctx.fillStyle = '#81383C';
+  ctx.font = 'bold 28px Thmanyah, Tajawal, Cairo, sans-serif';
+  ctx.fillText(cert.rightSigName || '....................', W - 330, footY + 48);
+  ctx.fillText(cert.leftSigName || '....................', 330, footY + 48);
+
+  const blob = buildMultiPagePdfBlob([canvas], 'landscape');
+  downloadPdfBlob(blob, `شهادة_${(cert.studentName || 'طالب').replace(/\s+/g, '_')}.pdf`, [canvas.toDataURL('image/jpeg', 0.93)], 'landscape');
+}
+
+async function exportSingleQrPdf(student, halaqaLabel) {
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  const W = 1240, H = 1754;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.direction = 'rtl';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  const cardW = 760, cardH = 1020;
+  const cx = (W - cardW) / 2, cy = 260;
+  ctx.fillStyle = '#F9F2E6';
+  ctx.fillRect(cx, cy, cardW, cardH);
+  ctx.strokeStyle = '#81383C';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(cx, cy, cardW, cardH);
+  ctx.strokeStyle = '#B69A6E';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(cx + 18, cy + 18, cardW - 36, cardH - 36);
+
+  const logo = await loadImgAsync(LOGO_BURGUNDY);
+  if (logo) ctx.drawImage(logo, W / 2 - 58, cy + 44, 116, 116);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#81383C';
+  ctx.font = 'bold 40px ThmanyahDisplay, Thmanyah, serif';
+  ctx.fillText('جامع الدقاق — دمشق', W / 2, cy + 210);
+  ctx.fillStyle = '#694926';
+  ctx.font = 'bold 26px Thmanyah, Tajawal, Cairo, sans-serif';
+  ctx.fillText('بطاقة الطالب الذكية (QR)', W / 2, cy + 252);
+
+  const qrVal = student.رمز_QR || `DAQQAQ|${student.رقم_الطالب}`;
+  const qrSize = 440;
+  ctx.strokeStyle = '#B69A6E';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(W / 2 - qrSize / 2 - 12, cy + 290, qrSize + 24, qrSize + 24);
+  drawQrOnCanvas(ctx, qrVal, W / 2 - qrSize / 2, cy + 302, qrSize, '#81383C');
+
+  ctx.fillStyle = '#81383C';
+  ctx.font = 'bold 42px ThmanyahDisplay, Thmanyah, serif';
+  ctx.fillText(student.الاسم_الكامل || '', W / 2, cy + 820);
+  ctx.fillStyle = '#694926';
+  ctx.font = 'bold 28px Thmanyah, Tajawal, Cairo, sans-serif';
+  ctx.fillText(halaqaLabel || '', W / 2, cy + 872);
+  ctx.font = 'bold 24px monospace';
+  ctx.fillText(qrVal, W / 2, cy + 924);
+
+  const blob = buildMultiPagePdfBlob([canvas], 'portrait');
+  downloadPdfBlob(blob, `بطاقة_QR_${(student.الاسم_الكامل || student.رقم_الطالب).replace(/\s+/g, '_')}.pdf`, [canvas.toDataURL('image/jpeg', 0.93)], 'portrait');
+}
+
+async function exportHalaqaQrPdf(halaqa, hStudents) {
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  const W = 1240, H = 1754;
+  const logo = await loadImgAsync(LOGO_BURGUNDY);
+  const perPage = 9;
+  const canvases = [];
+  const totalPages = Math.max(1, Math.ceil(hStudents.length / perPage));
+
+  for (let p = 0; p < totalPages; p++) {
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.direction = 'rtl';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = '#81383C';
+    ctx.fillRect(48, 42, W - 96, 110);
+    if (logo) ctx.drawImage(logo, W - 146, 54, 86, 86);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#F9F2E6';
+    ctx.font = 'bold 34px ThmanyahDisplay, Thmanyah, serif';
+    ctx.fillText(`أكواد QR لطلاب ${halaqa.اسم_الحلقة} — جامع الدقاق`, W / 2, 92);
+    ctx.fillStyle = '#D8C5A6';
+    ctx.font = 'bold 22px Thmanyah, Tajawal, Cairo, sans-serif';
+    ctx.fillText(`الفوج: ${halaqa.الفوج || ''} • عدد الطلاب: ${hStudents.length} • صفحة ${p + 1} من ${totalPages}`, W / 2, 132);
+
+    const slice = hStudents.slice(p * perPage, (p + 1) * perPage);
+    const cols = 3, cardW = 362, cardH = 472, gapX = 28, gapY = 26, startX = 48, startY = 180;
+
+    slice.forEach((st, idx) => {
+      const r = Math.floor(idx / cols);
+      const c = cols - 1 - (idx % cols);
+      const x = startX + c * (cardW + gapX);
+      const y = startY + r * (cardH + gapY);
+
+      ctx.fillStyle = '#F9F2E6';
+      ctx.fillRect(x, y, cardW, cardH);
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = '#B69A6E';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(x, y, cardW, cardH);
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#81383C';
+      ctx.fillRect(x, y, cardW, 48);
+      ctx.fillStyle = '#F9F2E6';
+      ctx.font = 'bold 20px Thmanyah, Tajawal, Cairo, sans-serif';
+      ctx.fillText('جامع الدقاق — بطاقة الحضور', x + cardW / 2, y + 32);
+
+      const qrVal = st.رمز_QR || `DAQQAQ|${st.رقم_الطالب}`;
+      drawQrOnCanvas(ctx, qrVal, x + (cardW - 250) / 2, y + 66, 250, '#81383C');
+
+      ctx.fillStyle = '#81383C';
+      ctx.font = 'bold 24px ThmanyahDisplay, Thmanyah, serif';
+      ctx.fillText(String(st.الاسم_الكامل || '').slice(0, 26), x + cardW / 2, y + 362);
+      ctx.fillStyle = '#694926';
+      ctx.font = 'bold 19px Thmanyah, Tajawal, Cairo, sans-serif';
+      ctx.fillText(halaqa.اسم_الحلقة || '', x + cardW / 2, y + 398);
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText(qrVal, x + cardW / 2, y + 436);
+    });
+
+    canvases.push(canvas);
+  }
+  const blob = buildMultiPagePdfBlob(canvases, 'portrait');
+  downloadPdfBlob(blob, `أكواد_QR_${(halaqa.اسم_الحلقة || 'حلقة').replace(/\s+/g, '_')}.pdf`, canvases.map((c) => c.toDataURL('image/jpeg', 0.9)), 'portrait');
+}
+
+async function exportHalaqaCredentialsPdf(halaqa, hStudents, layout = 'table') {
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  const W = 1240, H = 1754;
+  const logo = await loadImgAsync(LOGO_BURGUNDY);
+  const canvases = [];
+
+  if (layout === 'table') {
+    const perPage = 22;
+    const totalPages = Math.max(1, Math.ceil(hStudents.length / perPage));
+    for (let p = 0; p < totalPages; p++) {
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      ctx.direction = 'rtl';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = '#81383C';
+      ctx.fillRect(48, 42, W - 96, 118);
+      if (logo) ctx.drawImage(logo, W - 150, 54, 92, 92);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#F9F2E6';
+      ctx.font = 'bold 34px ThmanyahDisplay, Thmanyah, serif';
+      ctx.fillText(`كشف حسابات تطبيق الطلاب — ${halaqa.اسم_الحلقة}`, W / 2, 96);
+      ctx.fillStyle = '#D8C5A6';
+      ctx.font = 'bold 21px Thmanyah, Tajawal, Cairo, sans-serif';
+      ctx.fillText(`جامع الدقاق — دمشق • سري للإدارة وأولياء الأمور • صفحة ${p + 1} من ${totalPages}`, W / 2, 136);
+
+      const startY = 190, rowH = 62;
+      const cols = [
+        { label: '#', x: W - 48, w: 72 },
+        { label: 'اسم الطالب الكامل', x: W - 120, w: 380 },
+        { label: 'اليوزر (رقم الطالب)', x: W - 500, w: 250 },
+        { label: 'الرقم السري (PIN)', x: W - 750, w: 220 },
+        { label: 'الدوام', x: W - 970, w: 222 },
+      ];
+      ctx.fillStyle = '#F9F2E6';
+      ctx.fillRect(48, startY, W - 96, rowH);
+      ctx.strokeStyle = '#81383C';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(48, startY, W - 96, rowH);
+      ctx.fillStyle = '#81383C';
+      ctx.font = 'bold 23px Thmanyah, Tajawal, Cairo, sans-serif';
+      cols.forEach((col) => { ctx.fillText(col.label, col.x - col.w / 2, startY + 40); });
+
+      const slice = hStudents.slice(p * perPage, (p + 1) * perPage);
+      slice.forEach((st, idx) => {
+        const y = startY + (idx + 1) * rowH;
+        ctx.fillStyle = idx % 2 === 0 ? '#FFFFFF' : '#F9F2E6';
+        ctx.fillRect(48, y, W - 96, rowH);
+        ctx.strokeStyle = '#D8C5A6';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(48, y, W - 96, rowH);
+
+        const vals = [
+          String(p * perPage + idx + 1),
+          st.الاسم_الكامل || '',
+          st.رقم_الطالب || '',
+          st.رمز_ولي_الأمر || '—',
+          cleanTimeLabel(st.وقت_الدوام || halaqa.وقت_الدوام || '16:00'),
+        ];
+        vals.forEach((val, ci) => {
+          ctx.fillStyle = ci === 3 ? '#81383C' : '#3E2723';
+          ctx.font = ci === 2 || ci === 3 ? 'bold 23px monospace' : 'bold 22px Thmanyah, Tajawal, Cairo, sans-serif';
+          ctx.fillText(String(val).slice(0, 28), cols[ci].x - cols[ci].w / 2, y + 40);
+        });
+      });
+
+      canvases.push(canvas);
+    }
+  } else {
+    const perPage = 8;
+    const totalPages = Math.max(1, Math.ceil(hStudents.length / perPage));
+    for (let p = 0; p < totalPages; p++) {
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      ctx.direction = 'rtl';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = '#81383C';
+      ctx.fillRect(48, 38, W - 96, 94);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#F9F2E6';
+      ctx.font = 'bold 30px ThmanyahDisplay, Thmanyah, serif';
+      ctx.fillText(`بطاقات الدخول لتطبيق الطلاب — ${halaqa.اسم_الحلقة} (صفحة ${p + 1}/${totalPages})`, W / 2, 96);
+
+      const slice = hStudents.slice(p * perPage, (p + 1) * perPage);
+      const cardW = 556, cardH = 360, gapX = 32, gapY = 28, startX = 48, startY = 158;
+
+      slice.forEach((st, idx) => {
+        const r = Math.floor(idx / 2);
+        const c = 1 - (idx % 2);
+        const x = startX + c * (cardW + gapX);
+        const y = startY + r * (cardH + gapY);
+
+        ctx.fillStyle = '#F9F2E6';
+        ctx.fillRect(x, y, cardW, cardH);
+        ctx.setLineDash([10, 6]);
+        ctx.strokeStyle = '#81383C';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(x, y, cardW, cardH);
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#81383C';
+        ctx.fillRect(x, y, cardW, 56);
+        if (logo) ctx.drawImage(logo, x + cardW - 52, y + 6, 44, 44);
+        ctx.fillStyle = '#F9F2E6';
+        ctx.font = 'bold 22px ThmanyahDisplay, Thmanyah, serif';
+        ctx.fillText('جامع الدقاق — بطاقة حساب ولي الأمر', x + cardW / 2 - 14, y + 36);
+
+        ctx.fillStyle = '#81383C';
+        ctx.font = 'bold 28px ThmanyahDisplay, Thmanyah, serif';
+        ctx.fillText(String(st.الاسم_الكامل || '').slice(0, 30), x + cardW / 2, y + 108);
+        ctx.fillStyle = '#694926';
+        ctx.font = 'bold 20px Thmanyah, Tajawal, Cairo, sans-serif';
+        ctx.fillText(halaqa.اسم_الحلقة || '', x + cardW / 2, y + 142);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(x + 28, y + 166, cardW - 56, 118);
+        ctx.strokeStyle = '#B69A6E';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 28, y + 166, cardW - 56, 118);
+
+        ctx.fillStyle = '#694926';
+        ctx.font = 'bold 21px Thmanyah, Tajawal, Cairo, sans-serif';
+        ctx.fillText(`رقم الطالب (اليوزر):  ${st.رقم_الطالب || ''}`, x + cardW / 2, y + 212);
+        ctx.fillStyle = '#81383C';
+        ctx.font = 'bold 24px Thmanyah, Tajawal, Cairo, sans-serif';
+        ctx.fillText(`الرقم السري (PIN):  ${st.رمز_ولي_الأمر || '—'}`, x + cardW / 2, y + 260);
+
+        ctx.fillStyle = '#694926';
+        ctx.font = '500 17px Thmanyah, Tajawal, Cairo, sans-serif';
+        ctx.fillText('يرجى الاحتفاظ بالبطاقة للدخول إلى تطبيق طلاب جامع الدقاق', x + cardW / 2, y + 324);
+      });
+      canvases.push(canvas);
+    }
+  }
+  const blob = buildMultiPagePdfBlob(canvases, 'portrait');
+  downloadPdfBlob(blob, `حسابات_${layout === 'table' ? 'جدول' : 'بطاقات'}_${(halaqa.اسم_الحلقة || 'حلقة').replace(/\s+/g, '_')}.pdf`, canvases.map((c) => c.toDataURL('image/jpeg', 0.9)), 'portrait');
+}
+
+function computeStudentBadges(student, data) {
+  const sid = student.رقم_الطالب;
+  const att = (data.الحضور_والصلوات || []).filter((a) => a.المعرف === sid);
+  const tas = (data.التسميع_اليومي || []).filter((t) => t.رقم_الطالب === sid);
+  const beh = (data.السلوك_الشهري || []).filter((b) => b.رقم_الطالب === sid);
+  const stars = (data.نجم_الأسبوع || []).filter((n) => n.رقم_الطالب === sid);
+
+  const fajrCount = att.filter((a) => String(a.صلوات_الجماعة || '').includes('الفجر')).length;
+  const presentCount = att.filter((a) => a.حالة_الحضور === 'حاضر' || a.حالة_الحضور === 'متأخر').length;
+  const attRate = att.length ? Math.round((presentCount / att.length) * 100) : 0;
+  const avgScore = tas.length ? Math.round(tas.reduce((s, t) => s + (Number(t.الدرجة) || 0), 0) / tas.length) : 0;
+  const avgBeh = beh.length ? Math.round(beh.reduce((s, b) => s + ((Number(b.أخلاق_الجامع) || 0) + (Number(b.أخلاق_المنزل) || 0)) / 2, 0) / beh.length) : 0;
+
+  return [
+    { id: 'fajr', title: 'وسام الفجر الذهبي', earned: fajrCount >= 5, hint: `${fajrCount}/5 صلوات فجر`, color: '#B45309' },
+    { id: 'hifz', title: 'وسام الحافظ المتقن', earned: tas.length >= 3 && avgScore >= 92, hint: `متوسط ${avgScore}%`, color: '#81383C' },
+    { id: 'att', title: 'وسام المواظبة', earned: presentCount >= 5 && attRate >= 85, hint: `حضور ${attRate}%`, color: '#047857' },
+    { id: 'beh', title: 'وسام الأدب والسمت', earned: avgBeh >= 90, hint: `سلوك ${avgBeh}%`, color: '#6D28D9' },
+    { id: 'star', title: 'وسام نجم الدقاق', earned: stars.length >= 1 || Number(student.رصيد_النقاط || 0) >= 150, hint: `${student.رصيد_النقاط || 0} نقطة`, color: '#B69A6E' },
+  ];
+}
+
+function computeRevisionRadar(students, data) {
+  const now = Date.now();
+  const tasmee = data.التسميع_اليومي || [];
+  const alerts = [];
+  (students || []).forEach((st) => {
+    const ajza = Number(st.الأجزاء_المحفوظة) || 0;
+    const revs = tasmee
+      .filter((t) => t.رقم_الطالب === st.رقم_الطالب && String(t.التصنيف || '').includes('مراجعة'))
+      .sort((a, b) => String(b.التاريخ || '').localeCompare(String(a.التاريخ || '')));
+    if (ajza >= 1) {
+      if (revs.length === 0) {
+        alerts.push({ student: st, days: 99, lastDate: 'لم تُسجّل مراجعة بعد', ajza });
+      } else {
+        const lastTs = new Date(revs[0].التاريخ).getTime();
+        const days = isNaN(lastTs) ? 0 : Math.floor((now - lastTs) / 86400000);
+        if (days >= 14) alerts.push({ student: st, days, lastDate: revs[0].التاريخ, ajza });
+      }
+    }
+  });
+  return alerts.sort((a, b) => b.days - a.days);
+}
+
+function normalizeWhatsAppPhone(raw) {
+  const d = String(raw || '').replace(/[^\d]/g, '');
+  if (!d) return '';
+  if (d.startsWith('09') && d.length === 10) return '963' + d.slice(1);
+  if (d.startsWith('00')) return d.slice(2);
+  return d;
+}
+
+function buildWhatsAppReportText(student, data, halaqaLabel) {
+  const sid = student.رقم_الطالب;
+  const att = (data.الحضور_والصلوات || []).filter((a) => a.المعرف === sid);
+  const present = att.filter((a) => a.حالة_الحضور === 'حاضر' || a.حالة_الحضور === 'متأخر').length;
+  const absent = att.filter((a) => a.حالة_الحضور === 'غائب').length;
+  const fajr = att.filter((a) => String(a.صلوات_الجماعة || '').includes('الفجر')).length;
+  const tas = (data.التسميع_اليومي || []).filter((t) => t.رقم_الطالب === sid);
+  const hifzP = tas.filter((t) => t.التصنيف === 'حفظ جديد').reduce((s, t) => s + (Number(t.عدد_الصفحات) || 0), 0);
+  const revP = tas.filter((t) => String(t.التصنيف || '').includes('مراجعة')).reduce((s, t) => s + (Number(t.عدد_الصفحات) || 0), 0);
+  const avg = tas.length ? Math.round(tas.reduce((s, t) => s + (Number(t.الدرجة) || 0), 0) / tas.length) : 0;
+  const nextSabr = (data.السبر_القادم || []).find((x) => x.رقم_الطالب === sid);
+  const badges = computeStudentBadges(student, data).filter((b) => b.earned).map((b) => b.title);
+
+  return [
+    `السلام عليكم ورحمة الله وبركاته 🌿`,
+    `*تقرير الطالب الشهري — جامع الدقاق (دمشق)*`,
+    `━━━━━━━━━━━━━━━━`,
+    `👤 *الطالب:* ${student.الاسم_الكامل}`,
+    `📖 *الحلقة:* ${halaqaLabel}`,
+    `📚 *المحفوظ:* ${student.الأجزاء_المحفوظة || 0} جزءاً | ⭐ *النقاط:* ${student.رصيد_النقاط || 0}`,
+    `📅 *الحضور:* ${present} يوم | *الغياب:* ${absent} | *الفجر:* ${fajr} مرة`,
+    `📝 *التسميع:* حفظ ${hifzP} ص • مراجعة ${revP} ص ${avg ? `(متوسط ${avg}%)` : ''}`,
+    nextSabr ? `🎯 *السبر القادم:* ${nextSabr.عنوان_السبر} (${nextSabr.تاريخ_السبر}) — المطلوب: ${nextSabr.المطلوب_تجهيزه}` : '',
+    badges.length ? `🏅 *الأوسمة:* ${badges.join(' • ')}` : '',
+    `━━━━━━━━━━━━━━━━`,
+    `نسأل الله أن يبارك به وينفع به أهله وأمته 🤲`,
+  ].filter(Boolean).join('\n');
+}
+
+function openWhatsAppReport(student, data, halaqaLabel, showToast) {
+  const text = buildWhatsAppReportText(student, data, halaqaLabel);
+  const phone = normalizeWhatsAppPhone(student.رقم_الهاتف);
+  const url = phone
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+    : `https://wa.me/?text=${encodeURIComponent(text)}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  if (showToast) showToast(phone ? 'تم فتح تقرير الطالب على واتساب ولي الأمر' : 'تم تجهيز التقرير للمشاركة على واتساب');
+}
+
 const HARDCODED_GAS_URL = 'https://script.google.com/macros/s/AKfycbw-WaRxc7slGMYMK-WtZUt5ZBUGD6N7_oXDp2veBWTr-3ZnlUWkNzTyCvP6n43L1VFrXg/exec';
 
 const STORAGE_USER_KEY = 'aldaqqaq_staff_user_v2';
@@ -283,7 +861,7 @@ async function apiPost(baseUrl, payload) {
 // ============================================================================
 // التطبيق الرئيسي: منظومة جامع الدقاق للإدارة والمعلمين
 // ============================================================================
-export default function App() {
+function StaffAppInner() {
   const gasUrl = HARDCODED_GAS_URL;
   const [data, setData] = useState(INITIAL_DATA);
   const [currentUser, setCurrentUser] = useState(() => {
@@ -301,6 +879,12 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [qrModalStudent, setQrModalStudent] = useState(null);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
+  const [pdfPreview, setPdfPreview] = useState(null);
+  useEffect(() => {
+    const onPdf = (e) => { if (e?.detail) setPdfPreview(e.detail); };
+    window.addEventListener('daqqaq-pdf-ready', onPdf);
+    return () => window.removeEventListener('daqqaq-pdf-ready', onPdf);
+  }, []);
   const [themeMode, setThemeMode] = useState(() => safeStorage.get('aldaqqaq_theme_v2') || 'beige');
   const toggleTheme = (mode) => { const next = mode || (themeMode === 'beige' ? 'burgundy' : 'beige'); setThemeMode(next); safeStorage.set('aldaqqaq_theme_v2', next); };
   const [isOnline, setIsOnline] = useState(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -553,32 +1137,6 @@ export default function App() {
       <div dir="rtl" className="daqqaq-root daqqaq-pattern min-h-screen text-[#694926]">
         <style>{BRAND_STYLES}</style>
         <LoginScreen onLogin={handleLogin} loading={loading} />
-                {qrModalStudent && <StudentQrPdfModal student={qrModalStudent} halaqaLabel={halaqaName(qrModalStudent.معرف_الحلقة)} onClose={() => setQrModalStudent(null)} showToast={showToast} />}
-            {qrScannerOpen && (
-              <QrCameraScannerModal
-                students={scopedStudents}
-                halaqaName={halaqaName}
-                attendanceList={data.الحضور_والصلوات || []}
-                onClose={() => setQrScannerOpen(false)}
-                onCheckIn={async (st) => {
-                  const nowHHMM = new Date().toTimeString().slice(0, 5);
-                  await updateRecord('الطلاب', 'رقم_الطالب', st.رقم_الطالب, { حالة_التواجد: 'في المسجد', آخر_تحديث_تواجد: nowHHMM });
-                  const today = todayStr();
-                  const already = (data.الحضور_والصلوات || []).some((a) => a.المعرف === st.رقم_الطالب && a.التاريخ === today);
-                  if (!already) {
-                    await appendRecord('الحضور_والصلوات', {
-                      رقم_الحضور: genId('حضور'), التاريخ: today, نوع_الشخص: 'طالب', المعرف: st.رقم_الطالب,
-                      اسم_الطالب: st.الاسم_الكامل, معرف_الحلقة: st.معرف_الحلقة, حالة_الحضور: 'حاضر', دقائق_التأخر: 0, صلوات_الجماعة: '', السبب: 'مسح QR'
-                    }, numSetting('نقاط_الحضور', 5));
-                  }
-                }}
-                onCheckOut={async (st) => {
-                  const nowHHMM = new Date().toTimeString().slice(0, 5);
-                  await updateRecord('الطلاب', 'رقم_الطالب', st.رقم_الطالب, { حالة_التواجد: 'خارج المسجد', آخر_تحديث_تواجد: nowHHMM });
-                }}
-                showToast={showToast}
-              />
-            )}
       {toast && <ToastBanner toast={toast} />}
       </div>
     );
@@ -808,7 +1366,33 @@ export default function App() {
         </main>
       </div>
 
-            {qrModalStudent && <StudentQrPdfModal student={qrModalStudent} halaqaLabel={halaqaName(qrModalStudent.معرف_الحلقة)} onClose={() => setQrModalStudent(null)} />}
+                {qrModalStudent && <StudentQrPdfModal student={qrModalStudent} halaqaLabel={halaqaName(qrModalStudent.معرف_الحلقة)} onClose={() => setQrModalStudent(null)} showToast={showToast} />}
+            {qrScannerOpen && (
+              <QrCameraScannerModal
+                students={scopedStudents}
+                halaqaName={halaqaName}
+                attendanceList={data.الحضور_والصلوات || []}
+                onClose={() => setQrScannerOpen(false)}
+                onCheckIn={async (st) => {
+                  const nowHHMM = new Date().toTimeString().slice(0, 5);
+                  await updateRecord('الطلاب', 'رقم_الطالب', st.رقم_الطالب, { حالة_التواجد: 'في المسجد', آخر_تحديث_تواجد: nowHHMM });
+                  const today = todayStr();
+                  const already = (data.الحضور_والصلوات || []).some((a) => a.المعرف === st.رقم_الطالب && a.التاريخ === today);
+                  if (!already) {
+                    await appendRecord('الحضور_والصلوات', {
+                      رقم_الحضور: genId('حضور'), التاريخ: today, نوع_الشخص: 'طالب', المعرف: st.رقم_الطالب,
+                      اسم_الطالب: st.الاسم_الكامل, معرف_الحلقة: st.معرف_الحلقة, حالة_الحضور: 'حاضر', دقائق_التأخر: 0, صلوات_الجماعة: '', السبب: 'مسح QR'
+                    }, numSetting('نقاط_الحضور', 5));
+                  }
+                }}
+                onCheckOut={async (st) => {
+                  const nowHHMM = new Date().toTimeString().slice(0, 5);
+                  await updateRecord('الطلاب', 'رقم_الطالب', st.رقم_الطالب, { حالة_التواجد: 'خارج المسجد', آخر_تحديث_تواجد: nowHHMM });
+                }}
+                showToast={showToast}
+              />
+            )}
+      {pdfPreview && <PdfReadyModal preview={pdfPreview} onClose={() => setPdfPreview(null)} showToast={showToast} />}
       {toast && <ToastBanner toast={toast} />}
     </div>
   );
@@ -4333,3 +4917,107 @@ function InteractivePdfReader({ doc, pdfDataUrl, onClose, showToast }) {
     </div>
   );
 }
+
+function PdfReadyModal({ preview, onClose, showToast }) {
+  if (!preview) return null;
+  const { blob, filename, pages = [], orientation = 'portrait' } = preview;
+
+  const triggerDownloadPdf = () => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 6000);
+    showToast?.(`جاري تحميل ${filename}`);
+  };
+
+  const triggerNativeShare = async () => {
+    try {
+      const file = new File([blob], filename, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: filename });
+        return;
+      }
+      triggerDownloadPdf();
+    } catch {
+      triggerDownloadPdf();
+    }
+  };
+
+  const triggerDownloadJpg = () => {
+    pages.forEach((src, i) => {
+      const a = document.createElement('a');
+      a.href = src;
+      a.download = filename.replace(/\.pdf$/i, '') + (pages.length > 1 ? `_صفحة_${i + 1}.jpg` : '.jpg');
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    });
+    showToast?.('تم تحميل الصورة عالية الدقة');
+  };
+
+  const triggerCleanPrint = () => {
+    const w = window.open('', '_blank');
+    if (!w) { showToast?.('اسمح بالنوافذ المنبثقة أو استخدم زر تحميل PDF', 'error'); return; }
+    w.document.write(`<!doctype html><html dir="rtl"><head><title>${filename}</title><style>@page{size:${orientation};margin:0}body{margin:0;background:#fff;text-align:center}img{width:100%;height:auto;page-break-after:always;display:block}</style></head><body>${pages.map((src) => `<img src="${src}"/>`).join('')}<script>window.onload=function(){setTimeout(function(){window.print();},300);};</script></body></html>`);
+    w.document.close();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border-2 border-[#B69A6E]">
+        <div style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="p-4 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="daqqaq-display font-bold text-base truncate">الملف جاهز للحفظ والطباعة ({pages.length} صفحة)</h3>
+            <p className="text-[11px] text-[#D8C5A6] truncate">{filename}</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-xl bg-white/15 shrink-0"><X className="w-4 h-4" /></button>
+        </div>
+
+        <div className="p-3 bg-[#F9F2E6] border-b border-[#B69A6E]/35 flex flex-wrap gap-2 justify-center">
+          <button onClick={triggerDownloadPdf} style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+            <FileDown className="w-4 h-4" /> تحميل ملف PDF
+          </button>
+          <button onClick={triggerNativeShare} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
+            <Share2 className="w-4 h-4" /> حفظ / مشاركة (واتساب / الهاتف)
+          </button>
+          <button onClick={triggerDownloadJpg} className="px-3.5 py-2 rounded-xl bg-white border border-[#B69A6E]/60 text-[#694926] text-xs font-bold flex items-center gap-1.5">
+            <Download className="w-4 h-4" /> حفظ كصورة JPG
+          </button>
+          <button onClick={triggerCleanPrint} className="px-3.5 py-2 rounded-xl bg-white border border-[#B69A6E]/60 text-[#694926] text-xs font-bold flex items-center gap-1.5">
+            <Printer className="w-4 h-4" /> طباعة نظيفة
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 bg-gray-100 space-y-4">
+          {pages.map((src, i) => (
+            <div key={i} className="bg-white rounded-xl shadow-md overflow-hidden border border-gray-200">
+              <img src={src} alt={`صفحة ${i + 1}`} className="w-full h-auto block" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+class AppErrorBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { hasError: false, msg: '' }; }
+  static getDerivedStateFromError(err) { return { hasError: true, msg: String(err?.message || err || '') }; }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div dir="rtl" className="min-h-screen flex items-center justify-center p-6 bg-[#F9F2E6] text-[#694926]">
+          <div className="max-w-md w-full bg-white rounded-3xl border-2 border-[#81383C] p-6 text-center space-y-4 shadow-xl">
+            <h2 className="text-lg font-extrabold text-[#81383C]">حدث خطأ مؤقت في عرض الشاشة</h2>
+            <p className="text-xs opacity-80">{this.state.msg}</p>
+            <button onClick={() => { try { localStorage.clear(); } catch {} window.location.reload(); }} style={{ backgroundColor: '#81383C', color: '#F9F2E6' }} className="w-full py-2.5 rounded-xl text-xs font-bold">
+              إعادة تشغيل التطبيق
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export default function App() { return <AppErrorBoundary><StaffAppInner /></AppErrorBoundary>; }
