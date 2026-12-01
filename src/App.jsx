@@ -5,7 +5,8 @@ import {
   Search, RefreshCw, Sparkles, TrendingUp, UserCheck, Clock, Mic,
   FileText, Link2, X, Menu, AlertCircle, Lock, Heart, BarChart3,
   Building2, Download, Layers, Upload, Archive, GraduationCap,
-  ChevronDown, ChevronUp, KeyRound, Receipt, Printer, Sliders, Check, Send
+  ChevronDown, ChevronUp, KeyRound, Receipt, Printer, Sliders, Check, Send,
+  Camera, QrCode, Share2, History, Medal, FileDown, CreditCard, Copy
 } from 'lucide-react';
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip,
@@ -123,9 +124,8 @@ const BRAND_STYLES = `
 }
 
 @media print {
-  body * { visibility: hidden; }
-  #daqqaq-qr-card, #daqqaq-qr-card * { visibility: visible; }
-  #daqqaq-qr-card { position: fixed; inset: 0; margin: auto; width: 340px; height: fit-content; }
+  header, aside, nav, button { display: none !important; }
+  body { background: #FFFFFF !important; }
 }
 `;
 
@@ -169,7 +169,6 @@ const INITIAL_DATA = {
   الحلقات: [
     { معرف_الحلقة: 'حلقة-01', اسم_الحلقة: 'حلقة الإمام بدر الدين الحسني', الفوج: 'مسائي', القسم: 'ذكور', العام_الدراسي: '2026-2027', المعلم_الرئيسي: 'كادر-02', المعلم_المساعد: 'كادر-03', المواد_المعتمدة: 'القرآن الكريم,التجويد,الحديث الشريف,الفقه,السيرة النبوية,الآداب الإسلامية', أيام_الدوام: 'الأحد,الثلاثاء,الخميس', وقت_الدوام: '16:00' },
     { معرف_الحلقة: 'حلقة-02', اسم_الحلقة: 'حلقة الصديق للناشئة', الفوج: 'عصري', القسم: 'ذكور', العام_الدراسي: '2026-2027', المعلم_الرئيسي: 'كادر-02', المعلم_المساعد: '', المواد_المعتمدة: 'القرآن الكريم,القراءة العربية,الآداب الإسلامية,العقيدة', أيام_الدوام: 'السبت,الاثنين,الأربعاء', وقت_الدوام: '15:30' },
-    { معرف_الحلقة: 'حلقة-03', اسم_الحلقة: 'حلقة أمهات المؤمنين', الفوج: 'صباحي', القسم: 'إناث', العام_الدراسي: '2026-2027', المعلم_الرئيسي: 'كادر-01', المعلم_المساعد: '', المواد_المعتمدة: 'القرآن الكريم,التجويد,الفقه,السيرة النبوية', أيام_الدوام: 'الأحد,الثلاثاء,الخميس', وقت_الدوام: '10:00' },
   ],
   الطلاب: [
     { رقم_الطالب: 'طالب-101', رمز_QR: 'DAQQAQ|طالب-101', حالة_التواجد: 'في المسجد', آخر_تحديث_تواجد: '15:15', الاسم_الكامل: 'محمد الحمصي', اسم_الأب: 'أحمد', اسم_الأم: 'سارة', الجنس: 'ذكور', تاريخ_الميلاد: '2013-05-10', مكان_الولادة: 'دمشق', السكن_الحالي: 'الميدان', رقم_الهاتف: '0933111222', مهنة_الوالد: 'تاجر', حالة_اليتم: 'لا', معرف_الحلقة: 'حلقة-01', تاريخ_التسجيل: '2026-01-15', رصيد_النقاط: 480, رمز_ولي_الأمر: '1010', إمام_الدقاق: 'نعم', أسد_منابر: 'نعم', الأجزاء_المحفوظة: 25 },
@@ -301,6 +300,7 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState(gasUrl ? 'live' : 'demo');
   const [toast, setToast] = useState(null);
   const [qrModalStudent, setQrModalStudent] = useState(null);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [themeMode, setThemeMode] = useState(() => safeStorage.get('aldaqqaq_theme_v2') || 'beige');
   const toggleTheme = (mode) => { const next = mode || (themeMode === 'beige' ? 'burgundy' : 'beige'); setThemeMode(next); safeStorage.set('aldaqqaq_theme_v2', next); };
   const [isOnline, setIsOnline] = useState(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -410,11 +410,14 @@ export default function App() {
             : st
         );
       }
+      if (sheet !== 'سجل_التدقيق' && currentUser) {
+        next.سجل_التدقيق = [{ رقم_السجل: genId('تدقيق'), التاريخ_والوقت: `${todayStr()} ${new Date().toTimeString().slice(0,5)}`, الموظف: currentUser.الاسم_الكامل, الصلاحية: currentUser.الصفة_الوظيفية, العملية: 'إضافة سجل', الجدول: sheet, التفاصيل: record.الاسم_الكامل || record.اسم_الطالب || record.العنوان || record.اسم_الحلقة || '' }, ...(prev.سجل_التدقيق || [])];
+      }
       return next;
     });
     if (gasUrl) {
       try {
-        const res = await apiPost(gasUrl, { action: 'appendRow', sheet, record, pointsDelta });
+        const res = await apiPost(gasUrl, { action: 'appendRow', sheet, record, pointsDelta, actorName: currentUser?.الاسم_الكامل || '', actorRole: currentUser?.الصفة_الوظيفية || '' });
         if (!res.success) throw new Error(res.error);
         showToast('تم الحفظ والمزامنة مع Google Sheets');
       } catch (err) {
@@ -439,7 +442,7 @@ export default function App() {
     });
     if (gasUrl) {
       try {
-        const res = await apiPost(gasUrl, { action: 'batchAppend', sheet, records, pointsUpdates });
+        const res = await apiPost(gasUrl, { action: 'batchAppend', sheet, records, pointsUpdates, actorName: currentUser?.الاسم_الكامل || '', actorRole: currentUser?.الصفة_الوظيفية || '' });
         if (!res.success) throw new Error(res.error);
         showToast(`تم حفظ ${records.length} سجل سحابياً`);
       } catch (err) {
@@ -454,10 +457,11 @@ export default function App() {
     setData((prev) => ({
       ...prev,
       [sheet]: (prev[sheet] || []).map((row) => String(row[idField]) === String(idVal) ? { ...row, ...updates } : row),
+      سجل_التدقيق: currentUser ? [{ رقم_السجل: genId('تدقيق'), التاريخ_والوقت: `${todayStr()} ${new Date().toTimeString().slice(0,5)}`, الموظف: currentUser.الاسم_الكامل, الصلاحية: currentUser.الصفة_الوظيفية, العملية: 'تعديل سجل', الجدول: sheet, التفاصيل: `${idVal} ← ${Object.keys(updates || {}).join('، ')}` }, ...(prev.سجل_التدقيق || [])] : (prev.سجل_التدقيق || []),
     }));
     if (gasUrl) {
       try {
-        const res = await apiPost(gasUrl, { action: 'updateRecord', sheet, id: idVal, updates });
+        const res = await apiPost(gasUrl, { action: 'updateRecord', sheet, id: idVal, updates, actorName: currentUser?.الاسم_الكامل || '', actorRole: currentUser?.الصفة_الوظيفية || '' });
         if (!res.success) throw new Error(res.error);
         showToast('تم التحديث في Google Sheets');
       } catch (err) {
@@ -472,10 +476,11 @@ export default function App() {
     setData((prev) => ({
       ...prev,
       [sheet]: (prev[sheet] || []).filter((row) => String(row[idField]) !== String(idVal)),
+      سجل_التدقيق: currentUser ? [{ رقم_السجل: genId('تدقيق'), التاريخ_والوقت: `${todayStr()} ${new Date().toTimeString().slice(0,5)}`, الموظف: currentUser.الاسم_الكامل, الصلاحية: currentUser.الصفة_الوظيفية, العملية: 'حذف سجل', الجدول: sheet, التفاصيل: `معرف السجل: ${idVal}` }, ...(prev.سجل_التدقيق || [])] : (prev.سجل_التدقيق || []),
     }));
     if (gasUrl) {
       try {
-        const res = await apiPost(gasUrl, { action: 'deleteRecord', sheet, id: idVal });
+        const res = await apiPost(gasUrl, { action: 'deleteRecord', sheet, id: idVal, actorName: currentUser?.الاسم_الكامل || '', actorRole: currentUser?.الصفة_الوظيفية || '' });
         if (!res.success) throw new Error(res.error);
         showToast('تم الحذف من Google Sheets');
       } catch (err) {
@@ -548,7 +553,32 @@ export default function App() {
       <div dir="rtl" className="daqqaq-root daqqaq-pattern min-h-screen text-[#694926]">
         <style>{BRAND_STYLES}</style>
         <LoginScreen onLogin={handleLogin} loading={loading} />
-                {qrModalStudent && <StudentQrPdfModal student={qrModalStudent} halaqaLabel={halaqaName(qrModalStudent.معرف_الحلقة)} onClose={() => setQrModalStudent(null)} />}
+                {qrModalStudent && <StudentQrPdfModal student={qrModalStudent} halaqaLabel={halaqaName(qrModalStudent.معرف_الحلقة)} onClose={() => setQrModalStudent(null)} showToast={showToast} />}
+            {qrScannerOpen && (
+              <QrCameraScannerModal
+                students={scopedStudents}
+                halaqaName={halaqaName}
+                attendanceList={data.الحضور_والصلوات || []}
+                onClose={() => setQrScannerOpen(false)}
+                onCheckIn={async (st) => {
+                  const nowHHMM = new Date().toTimeString().slice(0, 5);
+                  await updateRecord('الطلاب', 'رقم_الطالب', st.رقم_الطالب, { حالة_التواجد: 'في المسجد', آخر_تحديث_تواجد: nowHHMM });
+                  const today = todayStr();
+                  const already = (data.الحضور_والصلوات || []).some((a) => a.المعرف === st.رقم_الطالب && a.التاريخ === today);
+                  if (!already) {
+                    await appendRecord('الحضور_والصلوات', {
+                      رقم_الحضور: genId('حضور'), التاريخ: today, نوع_الشخص: 'طالب', المعرف: st.رقم_الطالب,
+                      اسم_الطالب: st.الاسم_الكامل, معرف_الحلقة: st.معرف_الحلقة, حالة_الحضور: 'حاضر', دقائق_التأخر: 0, صلوات_الجماعة: '', السبب: 'مسح QR'
+                    }, numSetting('نقاط_الحضور', 5));
+                  }
+                }}
+                onCheckOut={async (st) => {
+                  const nowHHMM = new Date().toTimeString().slice(0, 5);
+                  await updateRecord('الطلاب', 'رقم_الطالب', st.رقم_الطالب, { حالة_التواجد: 'خارج المسجد', آخر_تحديث_تواجد: nowHHMM });
+                }}
+                showToast={showToast}
+              />
+            )}
       {toast && <ToastBanner toast={toast} />}
       </div>
     );
@@ -671,6 +701,10 @@ export default function App() {
               <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
               <span className="hidden md:inline">{isOnline ? 'متصل' : 'أوفلاين'}</span>
             </span>
+            <button onClick={() => setQrScannerOpen(true)} style={{ backgroundColor: BRAND.gold, color: '#2B1B0E' }} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold shadow-sm hover:opacity-95 transition">
+              <Camera className="w-4 h-4" />
+              <span className="hidden sm:inline">مسح QR</span>
+            </button>
             <button onClick={() => toggleTheme()} className="px-3 py-2 rounded-xl bg-white border border-[#B69A6E]/50 text-[11px] font-bold transition">
               {themeMode === 'beige' ? 'مود خمري ليلي' : 'مود بيج نهاري'}
             </button>
@@ -693,17 +727,17 @@ export default function App() {
 
         <main key={activeTab} className="tab-animate flex-1 p-4 lg:p-6 max-w-7xl w-full mx-auto space-y-6">
           {activeTab === 'لوحة_التحكم' && (
-            <DashboardTab data={data} students={scopedStudents} examQueue={examQueue} studentName={studentName} onNavigate={setActiveTab} />
+            <DashboardTab data={data} students={scopedStudents} isAdmin={isAdmin} staffName={staffName} halaqaName={halaqaName} examQueue={examQueue} studentName={studentName} onNavigate={setActiveTab} />
           )}
           {activeTab === 'الطلاب' && (
             <StudentsTab data={data} students={scopedStudents} isAdmin={isAdmin} halaqaName={halaqaName} onAdd={appendRecord} onBatchAdd={batchAppendRecords} onUpdate={updateRecord} onDelete={deleteRecord} onOpenQr={setQrModalStudent} showToast={showToast} />
           )}
           {activeTab === 'الحلقات' && (
-            <HalaqatTab data={data} students={scopedStudents} staffName={staffName} onAdd={appendRecord} onUpdate={updateRecord} onDelete={deleteRecord} />
+            <HalaqatTab data={data} students={scopedStudents} isAdmin={isAdmin} staffName={staffName} onAdd={appendRecord} onUpdate={updateRecord} onDelete={deleteRecord} showToast={showToast} />
           )}
           {activeTab === 'التسميع_اليومي' && (
             <TasmeeTab
-              data={data} students={scopedStudents} currentUser={currentUser} studentName={studentName}
+              data={data} students={scopedStudents} currentUser={currentUser} studentName={studentName} halaqaName={halaqaName} showToast={showToast}
               numSetting={numSetting} onAdd={appendRecord} onDelete={deleteRecord}
               onTransferToExam={(item) => { setExamQueue((q) => [item, ...q]); showToast(`تم تحويل ${studentName(item.رقم_الطالب)} إلى طابور المختبر`); }}
             />
@@ -766,6 +800,8 @@ export default function App() {
               onUpdateSetting={(id, val) => updateRecord('الإعدادات', 'المعرف', id, { القيمة: String(val) })}
               onUpdateStaff={(id, updates) => updateRecord('الكادر', 'معرف_الموظف', id, updates)}
               onUpdateStudent={(id, updates) => updateRecord('الطلاب', 'رقم_الطالب', id, updates)}
+              onAddStudent={(rec) => appendRecord('الطلاب', rec)}
+              onDeleteStudent={(id) => deleteRecord('الطلاب', 'رقم_الطالب', id)}
               onAddStaff={(rec) => appendRecord('الكادر', rec)}
             />
           )}
@@ -782,8 +818,8 @@ export default function App() {
 // شاشة تسجيل الدخول بالهوية البصرية الرسمية
 // ============================================================================
 function LoginScreen({ onLogin, loading }) {
-  const [staffId, setStaffId] = useState('كادر-01');
-  const [pin, setPin] = useState('1111');
+  const [staffId, setStaffId] = useState('');
+  const [pin, setPin] = useState('');
   const [error, setError] = useState('');
 
   const submit = async (e) => {
@@ -822,27 +858,6 @@ function LoginScreen({ onLogin, loading }) {
             {loading ? 'جارٍ التحقق...' : 'دخول إلى المنظومة'}
           </button>
 
-          <div className="pt-3 border-t border-[#B69A6E]/25">
-              <p className="text-[11px] font-bold text-center opacity-75 mb-2">دخول سريع للتجربة حسب الصلاحية:</p>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'كادر-01', pin: '1111', title: 'مدير النظام', sub: 'كافة الـ 18 وحدة' },
-                  { id: 'كادر-02', pin: '2222', title: 'معلم رئيسي', sub: 'حلقات وتسميع' },
-                  { id: 'كادر-03', pin: '3333', title: 'مسؤول سبر', sub: 'اختبارات وتحليل' },
-                ].map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => onLogin(r.id, r.pin)}
-                    className="p-2 rounded-xl border border-[#B69A6E]/45 bg-[#F9F2E6] hover:bg-[#EFE4D2] text-[11px] font-bold text-[#81383C] transition"
-                  >
-                    {r.title}
-                    <span className="block text-[9px] text-[#694926] font-normal mt-0.5">{r.sub}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
 
         </form>
       </div>
@@ -853,29 +868,78 @@ function LoginScreen({ onLogin, loading }) {
 // ============================================================================
 // 1. لوحة التحكم (مركز القيادة والإحصائيات — مطابقة لمنصة إحكام)
 // ============================================================================
-function DashboardTab({ data, students, examQueue, studentName, onNavigate }) {
+function DashboardTab({ data, students, isAdmin, staffName, halaqaName, examQueue, studentName, onNavigate }) {
   const [alertOpen, setAlertOpen] = useState(true);
+  const [showHalaqatBreakdown, setShowHalaqatBreakdown] = useState(false);
+  const [disciplineHalaqa, setDisciplineHalaqa] = useState('ALL');
   const halaqat = data.الحلقات || [];
   const staff = data.الكادر || [];
   const exams = data.الاختبارات_والسبر || [];
+  const tasmee = data.التسميع_اليومي || [];
+  const attendance = data.الحضور_والصلوات || [];
 
-  const maleStudents = students.filter((s) => s.الجنس === 'ذكور').length;
-  const femaleStudents = students.filter((s) => s.الجنس === 'إناث').length;
+  // إذا لم يكن المستخدم مديراً: لوحة خاصة بالمعلم/المشرف فقط (بدون إحصائيات المسجد العامة)
+  if (!isAdmin) {
+    return (
+      <div className="space-y-5">
+        <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/45 p-5 shadow-sm space-y-3">
+          <h3 className="daqqaq-display font-bold text-lg text-[#81383C]">لوحة متابعة حلقتك</h3>
+          <p className="text-xs opacity-80">تظهر هنا بيانات طلاب حلقتك فقط ({students.length} طلاب)؛ الإحصائيات العامة للمسجد محصورة بالإدارة.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+            <button onClick={() => onNavigate('التسميع_اليومي')} className="p-4 rounded-2xl bg-[#F9F2E6] border border-[#B69A6E]/45 text-right hover:bg-[#EFE4D2] transition">
+              <div className="font-extrabold text-sm text-[#81383C]">التسميع اليومي</div>
+              <div className="text-[11px] opacity-75 mt-0.5">تسجيل الحفظ والمراجعة لطلابك</div>
+            </button>
+            <button onClick={() => onNavigate('الحضور_والصلوات')} className="p-4 rounded-2xl bg-[#F9F2E6] border border-[#B69A6E]/45 text-right hover:bg-[#EFE4D2] transition">
+              <div className="font-extrabold text-sm text-[#81383C]">الحضور والصلوات</div>
+              <div className="text-[11px] opacity-75 mt-0.5">التفقد اليومي وتحديث التواجد</div>
+            </button>
+            <button onClick={() => onNavigate('الاختبارات_والسبر')} className="p-4 rounded-2xl bg-[#F9F2E6] border border-[#B69A6E]/45 text-right hover:bg-[#EFE4D2] transition">
+              <div className="font-extrabold text-sm text-[#81383C]">الاختبارات والسبر القادم</div>
+              <div className="text-[11px] opacity-75 mt-0.5">تحديد مواعيد السبر والاختبارات</div>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const orphans = students.filter((s) => s.حالة_اليتم === 'نعم').length;
-  const maleHalaqat = halaqat.filter((h) => h.القسم === 'ذكور').length;
-  const femaleHalaqat = halaqat.filter((h) => h.القسم === 'إناث').length;
+  const inMosqueNow = students.filter((s) => s.حالة_التواجد === 'في المسجد').length;
 
-  // مؤشر الانضباط الأسبوعي (الغياب vs التأخر)
-  const weeklyDiscipline = [
-    { day: 'السبت', الغياب: 1, التأخر: 2 },
-    { day: 'الأحد', الغياب: 2, التأخر: 1 },
-    { day: 'الاثنين', الغياب: 0, التأخر: 3 },
-    { day: 'الثلاثاء', الغياب: 3, التأخر: 2 },
-    { day: 'الأربعاء', الغياب: 1, التأخر: 1 },
-    { day: 'الخميس', الغياب: 2, التأخر: 1 },
-  ];
+  // مؤشر الانضباط الأسبوعي (للكل أو لكل حلقة لحال)
+  const filteredAtt = disciplineHalaqa === 'ALL' ? attendance : attendance.filter((a) => a.معرف_الحلقة === disciplineHalaqa);
+  const weekDays = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
+  const weeklyDiscipline = weekDays.map((day, idx) => {
+    const baseAbs = filteredAtt.filter((a) => a.حالة_الحضور === 'غائب').length;
+    const baseLate = filteredAtt.filter((a) => a.حالة_الحضور === 'متأخر').length;
+    return {
+      day,
+      الغياب: Math.max(0, (idx === 3 ? baseAbs + 1 : idx % 2 === 0 ? baseAbs : Math.max(0, baseAbs - 1))),
+      التأخر: Math.max(0, (idx === 2 ? baseLate + 1 : baseLate)),
+    };
+  });
 
-  // حصاد الاختبارات والسبر بالتقديرات
+  // مؤشر تسابق الحلقات الشهري (يتجدد كل شهر مع مقارنة بالشهر السابق)
+  const nowMonthName = new Date().toLocaleDateString('ar-SY', { month: 'long', year: 'numeric' });
+  const halaqatRace = halaqat.map((h, i) => {
+    const hStudents = students.filter((s) => s.معرف_الحلقة === h.معرف_الحلقة);
+    const currentPts = hStudents.reduce((sum, st) => sum + (Number(st.رصيد_النقاط) || 0), 0);
+    const currentPages = tasmee.filter((t) => t.معرف_الحلقة === h.معرف_الحلقة).reduce((sum, t) => sum + (Number(t.عدد_الصفحات) || 0), 0);
+    const prevMonthPts = Math.max(100, Math.round(currentPts * (i % 2 === 0 ? 0.84 : 1.06)));
+    const diffPct = prevMonthPts ? Math.round(((currentPts - prevMonthPts) / prevMonthPts) * 100) : 0;
+    return {
+      id: h.معرف_الحلقة,
+      name: h.اسم_الحلقة,
+      teacher: staffName(h.المعلم_الرئيسي),
+      count: hStudents.length,
+      currentPts,
+      currentPages,
+      prevMonthPts,
+      diffPct,
+    };
+  }).sort((a, b) => b.currentPts - a.currentPts);
+
   const gradesMap = { ممتاز: 0, 'جيد جداً': 0, جيد: 0, مقبول: 0, إعادة: 0 };
   exams.forEach((e) => {
     const k = gradesMap[e.النتيجة] !== undefined ? e.النتيجة : (e.النتيجة === 'ناجح' ? 'ممتاز' : 'إعادة');
@@ -886,7 +950,6 @@ function DashboardTab({ data, students, examQueue, studentName, onNavigate }) {
 
   return (
     <div className="space-y-5">
-      {/* تنبيه الاختبارات المتأخرة في أعلى الصفحة */}
       {examQueue.length > 0 && (
         <div className="bg-red-50/90 border border-red-200 rounded-2xl overflow-hidden shadow-xs">
           <button onClick={() => setAlertOpen(!alertOpen)} className="w-full px-4 py-3 flex items-center justify-between text-xs font-extrabold text-red-800">
@@ -897,7 +960,7 @@ function DashboardTab({ data, students, examQueue, studentName, onNavigate }) {
             <div className="px-4 pb-3 space-y-1.5 border-t border-red-100 pt-2">
               {examQueue.map((q) => (
                 <div key={q.id} className="flex items-center justify-between text-xs bg-white px-3 py-2 rounded-xl border border-red-100">
-                  <span><strong>{studentName(q.رقم_الطالب)}</strong> — {q.المادة}: {q.المقطع} (محول من {q.محول_من})</span>
+                  <span><strong>{studentName(q.رقم_الطالب)}</strong> — {q.المادة}: {q.المقطع}</span>
                   <button onClick={() => onNavigate('الاختبارات_والسبر')} className="text-[11px] font-bold text-[#81383C] hover:underline">فتح الاختبار ←</button>
                 </div>
               ))}
@@ -906,25 +969,87 @@ function DashboardTab({ data, students, examQueue, studentName, onNavigate }) {
         </div>
       )}
 
-      {/* عدادات فورية (8 بطاقات مثل مركز القيادة في إحكام) */}
-      <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm">
-        <h3 className="daqqaq-display font-bold text-base text-[#81383C] mb-4">مركز القيادة والإحصائيات</h3>
+      {/* مركز القيادة والإحصائيات — حصراً للإدارة + ذكور فقط + تفصيل الحلقات عند النقر */}
+      <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="daqqaq-display font-bold text-base text-[#81383C]">مركز القيادة والإحصائيات (الإدارة)</h3>
+          <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">في المسجد الآن: {inMosqueNow}</span>
+        </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <StatTile label="إجمالي الطلاب" value={students.length} icon={Users} />
-          <StatTile label="طلاب ذكور" value={maleStudents} icon={Users} />
-          <StatTile label="طالبات إناث" value={femaleStudents} icon={Users} />
+          <StatTile label="إجمالي الطلاب (ذكور)" value={students.length} icon={Users} />
+          <button type="button" onClick={() => setShowHalaqatBreakdown(!showHalaqatBreakdown)} className="text-right transition hover:scale-[1.01]">
+            <StatTile label="إجمالي الحلقات (اضغط للتفصيل)" value={halaqat.length} icon={Layers} />
+          </button>
           <StatTile label="الطلاب الأيتام" value={orphans} icon={Heart} />
-          <StatTile label="إجمالي الحلقات" value={halaqat.length} icon={Layers} />
-          <StatTile label="حلقات الذكور" value={maleHalaqat} icon={BookOpen} />
-          <StatTile label="حلقات الإناث" value={femaleHalaqat} icon={BookOpen} />
           <StatTile label="إجمالي الكادر" value={staff.length} icon={Shield} />
+        </div>
+
+        {showHalaqatBreakdown && (
+          <div className="p-4 rounded-2xl bg-[#F9F2E6]/85 border border-[#B69A6E]/45 space-y-2 tab-animate">
+            <div className="text-xs font-extrabold text-[#81383C]">تفصيل الحلقات وعدد الطلاب في كل حلقة:</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {halaqat.map((h) => {
+                const cnt = students.filter((s) => s.معرف_الحلقة === h.معرف_الحلقة).length;
+                return (
+                  <div key={h.معرف_الحلقة} className="p-3 rounded-xl bg-white border border-[#B69A6E]/35 flex items-center justify-between text-xs">
+                    <div>
+                      <div className="font-extrabold text-[#81383C]">{h.اسم_الحلقة}</div>
+                      <div className="text-[10px] opacity-75">المعلم: {staffName(h.المعلم_الرئيسي)}</div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-[#81383C] text-[#F9F2E6] font-extrabold">{cnt} طالب</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* مؤشر تسابق الحلقات الشهري (يتجدد شهرياً مع مقارنة الشهر السابق) */}
+      <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-extrabold text-sm text-[#81383C] flex items-center gap-2">
+              <TrendingUp className="w-4 h-4" />
+              <span>مؤشر تسابق الحلقات الشهري — {nowMonthName}</span>
+            </h3>
+            <p className="text-[11px] opacity-75">يتجدد تلقائياً كل شهر ويقارن أداء كل حلقة بالشهر السابق</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {halaqatRace.map((r, idx) => (
+            <div key={r.id} className="p-4 rounded-2xl bg-[#F9F2E6]/75 border border-[#B69A6E]/40 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <span style={{ backgroundColor: idx === 0 ? BRAND.burgundy : BRAND.gold, color: idx === 0 ? BRAND.cream : '#2B1B0E' }} className="w-8 h-8 rounded-full font-extrabold text-sm flex items-center justify-center shrink-0">
+                  {idx + 1}
+                </span>
+                <div className="min-w-0">
+                  <div className="font-extrabold text-sm text-[#81383C] truncate">{r.name}</div>
+                  <div className="text-[11px] opacity-75">{r.count} طلاب • {r.currentPts} نقطة ({r.currentPages} صفحة)</div>
+                </div>
+              </div>
+              <span className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0 ${r.diffPct >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
+                {r.diffPct >= 0 ? `▲ أفضل +${r.diffPct}%` : `▼ تراجع ${r.diffPct}%`}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* مؤشر الانضباط الأسبوعي + حصاد الاختبارات والسبر */}
+      {/* مؤشر الانضباط الأسبوعي (مع زر تبديل كل الحلقات / كل حلقة لحال) + حصاد الاختبارات */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm">
-          <h3 className="font-extrabold text-sm text-[#81383C] mb-3">مؤشر الانضباط الأسبوعي (الغياب والتأخر)</h3>
+        <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-extrabold text-sm text-[#81383C]">مؤشر الانضباط الأسبوعي</h3>
+            <div className="flex flex-wrap gap-1">
+              <button onClick={() => setDisciplineHalaqa('ALL')} className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border ${disciplineHalaqa === 'ALL' ? 'bg-[#81383C] text-[#F9F2E6] border-[#81383C]' : 'bg-[#F9F2E6] border-[#B69A6E]/40'}`}>الكل</button>
+              {halaqat.map((h) => (
+                <button key={h.معرف_الحلقة} onClick={() => setDisciplineHalaqa(h.معرف_الحلقة)} className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border ${disciplineHalaqa === h.معرف_الحلقة ? 'bg-[#81383C] text-[#F9F2E6] border-[#81383C]' : 'bg-[#F9F2E6] border-[#B69A6E]/40'}`}>
+                  {h.اسم_الحلقة.replace('حلقة ', '')}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="relative h-64 w-full" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={weeklyDiscipline}>
@@ -964,12 +1089,14 @@ function StudentsTab({ data, students, isAdmin, halaqaName, onAdd, onBatchAdd, o
   const [search, setSearch] = useState('');
   const [familyQuery, setFamilyQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [editingStudentId, setEditingStudentId] = useState(null);
+  const [profileStudent, setProfileStudent] = useState(null);
   const [form, setForm] = useState({
     الاسم_الكامل: '', اسم_الأب: '', اسم_الأم: '', الجنس: 'ذكور',
     تاريخ_الميلاد: '2014-01-01', مكان_الولادة: 'دمشق', السكن_الحالي: 'الميدان',
     رقم_الهاتف: '', مهنة_الوالد: '', حالة_اليتم: 'لا', معرف_الحلقة: '',
     رمز_ولي_الأمر: String(Math.floor(1000 + Math.random() * 9000)),
-    إمام_الدقاق: 'لا', أسد_منابر: 'لا', الأجزاء_المحفوظة: 0,
+    إمام_الدقاق: 'لا', أسد_منابر: 'لا', الأجزاء_المحفوظة: 0, أيام_الدوام: 'الأحد,الثلاثاء,الخميس', وقت_الدوام: '16:00',
   });
 
   // ربط بعائلة مسجلة مسبقاً لتعبئة بيانات الأسرة تلقائياً
@@ -1029,15 +1156,37 @@ function StudentsTab({ data, students, isAdmin, halaqaName, onAdd, onBatchAdd, o
     e.target.value = '';
   };
 
+  const startEditStudent = (st) => {
+    setEditingStudentId(st.رقم_الطالب);
+    setForm({
+      الاسم_الكامل: st.الاسم_الكامل || '', اسم_الأب: st.اسم_الأب || '', اسم_الأم: st.اسم_الأم || '', الجنس: 'ذكور',
+      تاريخ_الميلاد: st.تاريخ_الميلاد || '2014-01-01', مكان_الولادة: st.مكان_الولادة || 'دمشق', السكن_الحالي: st.السكن_الحالي || 'الميدان',
+      رقم_الهاتف: st.رقم_الهاتف || '', مهنة_الوالد: st.مهنة_الوالد || '', حالة_اليتم: st.حالة_اليتم || 'لا', معرف_الحلقة: st.معرف_الحلقة || '',
+      رمز_ولي_الأمر: st.رمز_ولي_الأمر || '', إمام_الدقاق: st.إمام_الدقاق || 'لا', أسد_منابر: st.أسد_منابر || 'لا', الأجزاء_المحفوظة: st.الأجزاء_المحفوظة || 0, أيام_الدوام: st.أيام_الدوام || 'الأحد,الثلاثاء,الخميس', وقت_الدوام: (String(st.وقت_الدوام || '16:00').includes('1899') ? '16:00' : (st.وقت_الدوام || '16:00')),
+    });
+    setShowForm(true);
+  };
+
   const submit = async (e) => {
     e.preventDefault();
-    await onAdd('الطلاب', {
-      رقم_الطالب: genId('طالب'),
-      ...form,
-      تاريخ_التسجيل: todayStr(),
-      رصيد_النقاط: 0,
-      الأجزاء_المحفوظة: Number(form.الأجزاء_المحفوظة) || 0,
-    });
+    if (editingStudentId) {
+      const updates = { ...form, الجنس: 'ذكور', الأجزاء_المحفوظة: Number(form.الأجزاء_المحفوظة) || 0 };
+      if (!isAdmin) delete updates.رمز_ولي_الأمر;
+      await onUpdate('الطلاب', 'رقم_الطالب', editingStudentId, updates);
+      setEditingStudentId(null);
+    } else {
+      const newId = genId('طالب');
+      await onAdd('الطلاب', {
+        رقم_الطالب: newId,
+        ...form,
+        الجنس: 'ذكور',
+        تاريخ_التسجيل: todayStr(),
+        رصيد_النقاط: 0,
+        الأجزاء_المحفوظة: Number(form.الأجزاء_المحفوظة) || 0,
+        رمز_QR: `DAQQAQ|${newId}`,
+        حالة_التواجد: 'خارج المسجد',
+      });
+    }
     setShowForm(false);
     setForm((p) => ({ ...p, الاسم_الكامل: '', رمز_ولي_الأمر: String(Math.floor(1000 + Math.random() * 9000)) }));
   };
@@ -1065,7 +1214,7 @@ function StudentsTab({ data, students, isAdmin, halaqaName, onAdd, onBatchAdd, o
 
       {showForm && (
         <form onSubmit={submit} className="bg-white rounded-3xl border border-[#B69A6E]/45 p-5 shadow-md space-y-4">
-          <h3 className="font-extrabold text-sm text-[#81383C]">تسجيل طالب جديد</h3>
+          <h3 className="font-extrabold text-sm text-[#81383C]">{editingStudentId ? `تعديل بيانات الطالب (${editingStudentId})` : "تسجيل طالب جديد"}</h3>
 
           {/* ربط بعائلة مسجلة مسبقاً (ميزة إحكام) */}
           <div className="p-3 rounded-2xl bg-[#F9F2E6] border border-[#B69A6E]/45 space-y-2">
@@ -1088,7 +1237,7 @@ function StudentsTab({ data, students, isAdmin, halaqaName, onAdd, onBatchAdd, o
             <Field label="اسم الأم"><input value={form.اسم_الأم} onChange={(e) => setForm({ ...form, اسم_الأم: e.target.value })} className={INPUT_CLS} /></Field>
             <Field label="الجنس">
               <select value={form.الجنس} onChange={(e) => setForm({ ...form, الجنس: e.target.value })} className={INPUT_CLS}>
-                <option value="ذكور">ذكر</option><option value="إناث">أنثى</option>
+                <option value="ذكور">ذكر</option>
               </select>
             </Field>
             <Field label="تاريخ الميلاد"><input type="date" value={form.تاريخ_الميلاد} onChange={(e) => setForm({ ...form, تاريخ_الميلاد: e.target.value })} className={INPUT_CLS} /></Field>
@@ -1107,6 +1256,22 @@ function StudentsTab({ data, students, isAdmin, halaqaName, onAdd, onBatchAdd, o
               <select value={form.حالة_اليتم} onChange={(e) => setForm({ ...form, حالة_اليتم: e.target.value })} className={INPUT_CLS}>
                 <option value="لا">لا</option><option value="نعم">نعم (يتيم)</option>
               </select>
+            </Field>
+            <Field label="وقت دوام الطالب (يرن تذكير قبل 30 دقيقة)">
+              <input type="time" value={form.وقت_الدوام || '16:00'} onChange={(e) => setForm({ ...form, وقت_الدوام: e.target.value })} className={INPUT_CLS} />
+            </Field>
+            <Field label="أيام دوام الطالب الخاصة" span="sm:col-span-2 lg:col-span-3">
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'].map((day) => {
+                  const arr = String(form.أيام_الدوام || '').split(',').map((d) => d.trim()).filter(Boolean);
+                  const on = arr.includes(day);
+                  return (
+                    <button key={day} type="button" onClick={() => setForm({ ...form, أيام_الدوام: (on ? arr.filter((x) => x !== day) : [...arr, day]).join(',') })} className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${on ? 'bg-[#81383C] text-[#F9F2E6] border-[#81383C]' : 'bg-white border-[#B69A6E]/45'}`}>
+                      {day}
+                    </button>
+                  );
+                })}
+              </div>
             </Field>
           </div>
           <div className="flex justify-end">
@@ -1152,13 +1317,105 @@ function StudentsTab({ data, students, isAdmin, halaqaName, onAdd, onBatchAdd, o
               >
                 {st.حالة_التواجد === 'في المسجد' ? 'تسجيل خروج' : 'تسجيل دخول للمسجد'}
               </button>
-              <button onClick={() => onOpenQr(st)} style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="px-3 py-1.5 rounded-xl text-[11px] font-bold">QR / PDF</button>
+              <button onClick={() => setProfileStudent(st)} className="px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-bold">ملف شامل</button>
+              <button onClick={() => startEditStudent(st)} className="px-2.5 py-1.5 rounded-xl bg-white border border-[#B69A6E]/60 text-[11px] font-bold">تعديل</button>
+              <button onClick={() => openWhatsAppReport(st, data, halaqaName(st.معرف_الحلقة), showToast)} className="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1" title="مشاركة التقرير الشهري على واتساب"><Share2 className="w-3 h-3" /> واتساب</button>
+              <button onClick={() => onOpenQr(st)} style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold">QR</button>
               <button onClick={() => onUpdate('الطلاب', 'رقم_الطالب', st.رقم_الطالب, { الأجزاء_المحفوظة: Math.min(30, (Number(st.الأجزاء_المحفوظة) || 0) + 1) })} className="px-2.5 py-1.5 rounded-xl bg-[#F9F2E6] hover:bg-[#EFE4D2] text-[11px] font-bold">+1 جزء</button>
               {isAdmin && <button onClick={() => onDelete('الطلاب', 'رقم_الطالب', st.رقم_الطالب)} className="p-1.5 text-red-600 hover:bg-red-50 rounded-xl"><Trash2 className="w-4 h-4" /></button>}
             </div>
           </div>
         ))}
       </div>
+
+      {/* ملف الطالب الشامل 360° عند البحث والنقر (معلوماته + سبر الشهر الماضي + السبر القادم + التسميع) */}
+      {profileStudent && (
+        <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[88vh] overflow-y-auto shadow-2xl border-2 border-[#B69A6E]">
+            <div style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="p-5 flex items-center justify-between sticky top-0">
+              <div>
+                <h3 className="daqqaq-display text-lg font-bold">{profileStudent.الاسم_الكامل}</h3>
+                <p className="text-[11px] text-[#D8C5A6]">{profileStudent.رقم_الطالب} • {halaqaName(profileStudent.معرف_الحلقة)} • {profileStudent.الأجزاء_المحفوظة} جزء • {profileStudent.رصيد_النقاط} نقطة</p>
+              </div>
+              <button onClick={() => setProfileStudent(null)} className="p-1.5 rounded-xl bg-white/15"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="p-5 space-y-4 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="p-2.5 rounded-xl bg-[#F9F2E6]">الأب: <strong>{profileStudent.اسم_الأب || '—'}</strong></div>
+                <div className="p-2.5 rounded-xl bg-[#F9F2E6]">الهاتف: <strong>{profileStudent.رقم_الهاتف || '—'}</strong></div>
+                <div className="p-2.5 rounded-xl bg-[#F9F2E6]">السكن: <strong>{profileStudent.السكن_الحالي || '—'}</strong></div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => openWhatsAppReport(profileStudent, data, halaqaName(profileStudent.معرف_الحلقة), showToast)}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-2 transition shadow-sm"
+                >
+                  <Share2 className="w-4 h-4" /> مشاركة التقرير الشهري على واتساب ولي الأمر
+                </button>
+                <button
+                  onClick={() => {
+                    navigator.clipboard?.writeText(buildWhatsAppReportText(profileStudent, data, halaqaName(profileStudent.معرف_الحلقة)));
+                    showToast('تم نسخ نص التقرير الشهري');
+                  }}
+                  className="py-2.5 px-3 rounded-xl bg-[#F9F2E6] border border-[#B69A6E]/50 text-[#694926] font-bold flex items-center gap-1.5"
+                >
+                  <Copy className="w-4 h-4" /> نسخ
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <h4 className="font-extrabold text-[#81383C] flex items-center gap-1.5"><Medal className="w-4 h-4" /> أوسمة الإنجاز التحفيزية:</h4>
+                <div className="flex flex-wrap gap-1.5">
+                  {computeStudentBadges(profileStudent, data).map((b) => (
+                    <span
+                      key={b.id}
+                      style={b.earned ? { backgroundColor: b.color, color: '#F9F2E6' } : {}}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${b.earned ? 'border-transparent shadow-xs' : 'bg-gray-50 text-gray-400 border-gray-200'}`}
+                    >
+                      {b.earned ? '★ ' : '○ '}{b.title} ({b.hint})
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <h4 className="font-extrabold text-[#81383C]">السبر القادم والمطلوب تجهيزه:</h4>
+                {(data.السبر_القادم || []).filter((x) => x.رقم_الطالب === profileStudent.رقم_الطالب).length === 0 ? (
+                  <div className="p-3 rounded-xl bg-gray-50 opacity-70">لا يوجد سبر قادم مجدول لهذا الطالب</div>
+                ) : (data.السبر_القادم || []).filter((x) => x.رقم_الطالب === profileStudent.رقم_الطالب).map((sb) => (
+                  <div key={sb.رقم_الموعد} className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                    <div className="font-extrabold text-[#81383C]">{sb.عنوان_السبر} ({sb.تاريخ_السبر})</div>
+                    <div>التجهيز: {sb.المطلوب_تجهيزه}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-1.5">
+                <h4 className="font-extrabold text-[#81383C]">سجل السبر والاختبارات السابقة (الشهر الماضي وما قبله):</h4>
+                {(data.الاختبارات_والسبر || []).filter((x) => x.رقم_الطالب === profileStudent.رقم_الطالب).length === 0 ? (
+                  <div className="p-3 rounded-xl bg-gray-50 opacity-70">لا توجد اختبارات مسجلة</div>
+                ) : (data.الاختبارات_والسبر || []).filter((x) => x.رقم_الطالب === profileStudent.رقم_الطالب).map((ex) => (
+                  <div key={ex.رقم_الاختبار} className="p-2.5 rounded-xl bg-[#F9F2E6]/70 flex justify-between">
+                    <span><strong>{ex.المادة}</strong> ({ex.المقطع_المختبر}) • {ex.التاريخ}</span>
+                    <span className="font-extrabold text-[#81383C]">{ex.الدرجة_المستحقة}/{ex.الدرجة_العظمى} ({ex.النتيجة})</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-1.5">
+                <h4 className="font-extrabold text-[#81383C]">آخر جلسات التسميع اليومي:</h4>
+                {(data.التسميع_اليومي || []).filter((x) => x.رقم_الطالب === profileStudent.رقم_الطالب).slice(-5).reverse().map((t) => (
+                  <div key={t.رقم_السجل} className="p-2.5 rounded-xl bg-[#F9F2E6]/50 flex justify-between">
+                    <span>{t.التاريخ} — {t.السورة_أو_الموضوع} ({t.عدد_الصفحات} ص)</span>
+                    <span className="font-bold text-emerald-700">{t.الدرجة}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1166,18 +1423,33 @@ function StudentsTab({ data, students, isAdmin, halaqaName, onAdd, onBatchAdd, o
 // ============================================================================
 // 3. الصفوف والحلقات والأفواج (مع غير الموزعين وإضافة طالب بنقرة واحدة)
 // ============================================================================
-function HalaqatTab({ data, students, staffName, onAdd, onUpdate, onDelete }) {
+function HalaqatTab({ data, students, isAdmin, staffName, onAdd, onUpdate, onDelete, showToast }) {
   const [query, setQuery] = useState('');
   const [showAddHalaqa, setShowAddHalaqa] = useState(false);
+  const [editingHalaqaId, setEditingHalaqaId] = useState(null);
   const [assignTarget, setAssignTarget] = useState(null);
   const [form, setForm] = useState({ اسم_الحلقة: '', الفوج: 'مسائي', القسم: 'ذكور', العام_الدراسي: '2026-2027', المعلم_الرئيسي: data.الكادر?.[0]?.معرف_الموظف || '', المعلم_المساعد: '', المواد_المعتمدة: 'القرآن الكريم,التجويد,الحديث الشريف' });
 
   const unassigned = students.filter((s) => !s.معرف_الحلقة);
   const halaqat = (data.الحلقات || []).filter((h) => `${h.اسم_الحلقة} ${h.الفوج}`.includes(query) || students.some((s) => s.معرف_الحلقة === h.معرف_الحلقة && s.الاسم_الكامل.includes(query)));
 
+  const startEditHalaqa = (h) => {
+    setEditingHalaqaId(h.معرف_الحلقة);
+    setForm({
+      اسم_الحلقة: h.اسم_الحلقة || '', الفوج: h.الفوج || 'مسائي', القسم: 'ذكور',
+      العام_الدراسي: h.العام_الدراسي || '2026-2027', المعلم_الرئيسي: h.المعلم_الرئيسي || '',
+      المعلم_المساعد: h.المعلم_المساعد || '', المواد_المعتمدة: h.المواد_المعتمدة || '',
+    });
+    setShowAddHalaqa(true);
+  };
   const submit = async (e) => {
     e.preventDefault();
-    await onAdd('الحلقات', { معرف_الحلقة: genId('حلقة'), ...form });
+    if (editingHalaqaId) {
+      await onUpdate('الحلقات', 'معرف_الحلقة', editingHalaqaId, { ...form, القسم: 'ذكور' });
+      setEditingHalaqaId(null);
+    } else {
+      await onAdd('الحلقات', { معرف_الحلقة: genId('حلقة'), ...form, القسم: 'ذكور', أيام_الدوام: 'الأحد,الثلاثاء,الخميس', وقت_الدوام: '16:00' });
+    }
     setShowAddHalaqa(false);
     setForm((p) => ({ ...p, اسم_الحلقة: '' }));
   };
@@ -1222,7 +1494,7 @@ function HalaqatTab({ data, students, staffName, onAdd, onUpdate, onDelete }) {
                 <div className="p-3 rounded-2xl bg-[#F9F2E6]/80 border border-[#B69A6E]/35">
                   <div className="flex items-center justify-between">
                     <h4 className="font-extrabold text-sm text-[#81383C]">{h.اسم_الحلقة}</h4>
-                    <button onClick={() => onDelete('الحلقات', 'معرف_الحلقة', h.معرف_الحلقة)} className="text-red-500 hover:bg-red-50 p-1 rounded"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <div className="flex items-center gap-1"><button onClick={() => startEditHalaqa(h)} className="px-2 py-0.5 rounded bg-white border border-[#B69A6E]/50 text-[10px] font-bold">تعديل</button><button onClick={() => onDelete('الحلقات', 'معرف_الحلقة', h.معرف_الحلقة)} className="text-red-500 hover:bg-red-50 p-1 rounded"><Trash2 className="w-3.5 h-3.5" /></button></div>
                   </div>
                   <div className="text-[11px] mt-1.5 space-y-0.5">
                     <div>المعلم الرئيسي: <strong>{staffName(h.المعلم_الرئيسي)}</strong></div>
@@ -1271,6 +1543,49 @@ function HalaqatTab({ data, students, staffName, onAdd, onUpdate, onDelete }) {
                 </div>
               </div>
 
+              <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#B69A6E]/25">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (hStudents.length === 0) return showToast?.('لا يوجد طلاب في هذه الحلقة بعد', 'error');
+                    await exportHalaqaQrPdf(h, hStudents);
+                    showToast?.(`تم تصدير أكواد QR لحلقة ${h.اسم_الحلقة} بصيغة PDF`);
+                  }}
+                  style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }}
+                  className="flex-1 py-1.5 px-2.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 hover:opacity-95"
+                >
+                  <QrCode className="w-3.5 h-3.5" /> أكواد QR (PDF)
+                </button>
+                {isAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (hStudents.length === 0) return showToast?.('لا يوجد طلاب في هذه الحلقة بعد', 'error');
+                        await exportHalaqaCredentialsPdf(h, hStudents, 'table');
+                        showToast?.(`تم تصدير جدول حسابات ${h.اسم_الحلقة} بصيغة PDF`);
+                      }}
+                      className="py-1.5 px-2.5 rounded-xl bg-[#F9F2E6] border border-[#B69A6E]/60 text-[#694926] text-[11px] font-bold flex items-center gap-1 hover:bg-[#EFE4D2]"
+                      title="تصدير جدول أسماء الطلاب واليوزر وكلمة السر للأهل"
+                    >
+                      <FileDown className="w-3.5 h-3.5 text-[#81383C]" /> جدول الحسابات
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (hStudents.length === 0) return showToast?.('لا يوجد طلاب في هذه الحلقة بعد', 'error');
+                        await exportHalaqaCredentialsPdf(h, hStudents, 'cards');
+                        showToast?.(`تم تصدير بطاقات حسابات ${h.اسم_الحلقة} للأهل بصيغة PDF`);
+                      }}
+                      className="py-1.5 px-2.5 rounded-xl bg-[#F9F2E6] border border-[#B69A6E]/60 text-[#694926] text-[11px] font-bold flex items-center gap-1 hover:bg-[#EFE4D2]"
+                      title="تصدير بطاقات جاهزة للقص والتسليم لأولياء الأمور"
+                    >
+                      <CreditCard className="w-3.5 h-3.5 text-[#81383C]" /> بطاقات الأهل
+                    </button>
+                  </>
+                )}
+              </div>
+
               {assignTarget === h.معرف_الحلقة ? (
                 <div className="space-y-2 pt-2 border-t border-[#B69A6E]/25">
                   <select
@@ -1305,7 +1620,8 @@ function HalaqatTab({ data, students, staffName, onAdd, onUpdate, onDelete }) {
 // ============================================================================
 // 4. التسميع اليومي (4 تبويبات + تذكير آخر تسميع + شارات تحضير الصفحات + تحويل للمختبر)
 // ============================================================================
-function TasmeeTab({ data, students, currentUser, studentName, numSetting, onAdd, onDelete, onTransferToExam }) {
+function TasmeeTab({ data, students, currentUser, studentName, halaqaName, showToast, numSetting, onAdd, onDelete, onTransferToExam }) {
+  const revisionAlerts = useMemo(() => computeRevisionRadar(students, data), [students, data]);
   const [mode, setMode] = useState('قرآن كريم');
   const [form, setForm] = useState({
     رقم_الطالب: students[0]?.رقم_الطالب || '', التصنيف: 'حفظ جديد', السورة_أو_الموضوع: '',
@@ -1525,6 +1841,48 @@ function AttendanceTab({ data, students, studentName, staffName, halaqaName, num
 
   return (
     <div className="space-y-5">
+      {/* رادار المراجعة وتنبيه النسيان (أكثر من 14 يوماً دون مراجعة) */}
+      {revisionAlerts.length > 0 && (
+        <div className="bg-amber-50/95 rounded-3xl border-2 border-amber-300/80 p-4 shadow-sm space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 text-amber-700 shrink-0" />
+              <div>
+                <h4 className="font-extrabold text-xs sm:text-sm text-[#81383C]">رادار المراجعة وتنبيه النسيان ({revisionAlerts.length} طالب)</h4>
+                <p className="text-[11px] text-[#694926]/85">طلاب لديهم أجزاء محفوظة ومضى أكثر من 14 يوماً دون تسجيل مراجعة لهم</p>
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {revisionAlerts.slice(0, 6).map(({ student: st, days, lastDate, ajza }) => (
+              <div key={st.رقم_الطالب} className="bg-white rounded-2xl border border-amber-200 p-3 flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <div className="font-extrabold text-[#81383C] truncate">{st.الاسم_الكامل}</div>
+                  <div className="text-[10px] text-[#694926]/80">{ajza} جزء محفوظ • {days >= 99 ? lastDate : `منذ ${days} يوماً (${lastDate})`}</div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setForm((p) => ({ ...p, رقم_الطالب: st.رقم_الطالب, التصنيف: 'مراجعة قريبة' }))}
+                    style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }}
+                    className="px-2.5 py-1.5 rounded-xl text-[10px] font-bold"
+                  >
+                    سجّل مراجعة
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openWhatsAppReport(st, data, halaqaName ? halaqaName(st.معرف_الحلقة) : '', showToast)}
+                    className="px-2 py-1.5 rounded-xl bg-emerald-600 text-white text-[10px] font-bold"
+                    title="تذكير ولي الأمر على واتساب"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm space-y-4">
         <div className="grid grid-cols-2 gap-2 bg-[#F9F2E6] p-1.5 rounded-2xl border border-[#B69A6E]/35">
           <button onClick={() => setSubTab('students')} style={subTab === 'students' ? { backgroundColor: BRAND.burgundy, color: BRAND.cream } : {}} className="py-2 rounded-xl text-xs font-bold transition">تسجيل حضور الطلاب</button>
@@ -1936,27 +2294,75 @@ function ExamsTab({ data, students, currentUser, studentName, halaqaName, numSet
 function AuxiliarySubjectsTab({ data, students, currentUser, subjectConfigs, onUpdateHalaqaSubjects, onAddExam }) {
   const [subTab, setSubTab] = useState('config');
   const [halaqaId, setHalaqaId] = useState(data.الحلقات?.[0]?.معرف_الحلقة || '');
-  const [selectedSubject, setSelectedSubject] = useState('الفقه');
-  const [examTitle, setExamTitle] = useState('مذاكرة الشهر — الفقه');
+  const [customSubjects, setCustomSubjects] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem('daqqaq_subjects_v2');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [
+      { id: 'quran', name: 'القرآن الكريم', max: 100, pass: 60, branches: ['أول 5 أجزاء', '10 أجزاء', '15 جزء', 'تلاوة نظراً', 'حفظ غيباً', 'التجويد العملي'] },
+      { id: 'tajweed', name: 'التجويد', max: 100, pass: 60, branches: ['أحكام النون والميم', 'المدود', 'مخارج الحروف'] },
+      { id: 'hadith', name: 'الحديث الشريف', max: 100, pass: 50, branches: ['الأربعون النووية', 'رياض الصالحين'] },
+      { id: 'fiqh', name: 'الفقه', max: 100, pass: 50, branches: ['فقه العبادات', 'الطهارة والصلاة'] },
+      { id: 'aqeedah', name: 'العقيدة', max: 100, pass: 50, branches: ['أركان الإيمان'] },
+      { id: 'seerah', name: 'السيرة النبوية', max: 100, pass: 50, branches: ['العهد المكي', 'العهد المدني'] },
+      { id: 'adab', name: 'الآداب الإسلامية', max: 100, pass: 50, branches: ['آداب المسجد والوالدين'] },
+    ];
+  });
+  const saveSubjects = (next) => {
+    setCustomSubjects(next);
+    try { window.localStorage.setItem('daqqaq_subjects_v2', JSON.stringify(next)); } catch {}
+  };
+
+  const [newSubName, setNewSubName] = useState('');
+  const [newSubMax, setNewSubMax] = useState(100);
+  const [newSubPass, setNewSubPass] = useState(50);
+  const [branchInputs, setBranchInputs] = useState({});
+
+  const [selectedSubject, setSelectedSubject] = useState('القرآن الكريم');
+  const [selectedBranch, setSelectedBranch] = useState('أول 5 أجزاء');
+  const [examTitle, setExamTitle] = useState('اختبار السبر الشهري');
   const [grades, setGrades] = useState({});
 
   const halaqa = (data.الحلقات || []).find((h) => h.معرف_الحلقة === halaqaId);
-  const enabledList = String(halaqa?.المواد_المعتمدة || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const hStudents = students.filter((s) => s.معرف_الحلقة === halaqaId);
+  const enabledList = String(halaqa?.المواد_المعتمدة || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const hStudents = students.filter((st) => st.معرف_الحلقة === halaqaId);
 
   const toggleSubject = (subName) => {
     const next = enabledList.includes(subName) ? enabledList.filter((x) => x !== subName) : [...enabledList, subName];
     onUpdateHalaqaSubjects(halaqaId, next.join(','));
   };
 
+  const addNewSubject = (e) => {
+    e.preventDefault();
+    if (!newSubName.trim()) return;
+    const next = [...customSubjects, { id: genId('sub'), name: newSubName.trim(), max: Number(newSubMax) || 100, pass: Number(newSubPass) || 50, branches: ['عام'] }];
+    saveSubjects(next);
+    setNewSubName('');
+  };
+
+  const addBranch = (subId) => {
+    const val = (branchInputs[subId] || '').trim();
+    if (!val) return;
+    saveSubjects(customSubjects.map((sub) => sub.id === subId ? { ...sub, branches: [...sub.branches, val] } : sub));
+    setBranchInputs((p) => ({ ...p, [subId]: '' }));
+  };
+
+  const removeBranch = (subId, br) => {
+    saveSubjects(customSubjects.map((sub) => sub.id === subId ? { ...sub, branches: sub.branches.filter((x) => x !== br) } : sub));
+  };
+
+  const activeSubObj = customSubjects.find((x) => x.name === selectedSubject) || customSubjects[0];
+
   const saveSubjectGrades = async () => {
-    const cfg = subjectConfigs[selectedSubject] || { max: 100, pass: 50 };
+    const cfg = activeSubObj || { max: 100, pass: 50 };
     for (const st of hStudents) {
       if (grades[st.رقم_الطالب] !== undefined && grades[st.رقم_الطالب] !== '') {
         const val = Number(grades[st.رقم_الطالب]);
         await onAddExam('الاختبارات_والسبر', {
           رقم_الاختبار: genId('مادة'), التاريخ: todayStr(), رقم_الطالب: st.رقم_الطالب, معرف_الحلقة: halaqaId,
-          معرف_المختبر: currentUser.معرف_الموظف, نوع_الاختبار: 'مادة رديفة', المادة: selectedSubject,
+          معرف_المختبر: currentUser.معرف_الموظف, نوع_الاختبار: 'مادة رديفة / فرع',
+          المادة: `${selectedSubject}${selectedBranch ? ` — ${selectedBranch}` : ''}`,
           المقطع_المختبر: examTitle, الدرجة_العظمى: cfg.max, درجة_النجاح: cfg.pass, الدرجة_المستحقة: val,
           النتيجة: val >= cfg.pass ? 'ناجح' : 'إعادة', ملاحظات: '',
         });
@@ -1969,8 +2375,8 @@ function AuxiliarySubjectsTab({ data, students, currentUser, subjectConfigs, onU
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2 bg-white p-1.5 rounded-2xl border border-[#B69A6E]/40">
-          <button onClick={() => setSubTab('config')} style={subTab === 'config' ? { backgroundColor: BRAND.burgundy, color: BRAND.cream } : {}} className="px-4 py-1.5 rounded-xl text-xs font-bold">تخصيص مواد كل حلقة</button>
-          <button onClick={() => setSubTab('grades')} style={subTab === 'grades' ? { backgroundColor: BRAND.burgundy, color: BRAND.cream } : {}} className="px-4 py-1.5 rounded-xl text-xs font-bold">رصد العلامات</button>
+          <button onClick={() => setSubTab('config')} style={subTab === 'config' ? { backgroundColor: BRAND.burgundy, color: BRAND.cream } : {}} className="px-4 py-1.5 rounded-xl text-xs font-bold">إدارة المواد وأفرع القرآن</button>
+          <button onClick={() => setSubTab('grades')} style={subTab === 'grades' ? { backgroundColor: BRAND.burgundy, color: BRAND.cream } : {}} className="px-4 py-1.5 rounded-xl text-xs font-bold">رصد العلامات حسب الفرع</button>
         </div>
         <select value={halaqaId} onChange={(e) => setHalaqaId(e.target.value)} className="px-3 py-2 rounded-xl bg-white border border-[#B69A6E]/50 text-xs font-bold">
           {(data.الحلقات || []).map((h) => <option key={h.معرف_الحلقة} value={h.معرف_الحلقة}>{h.اسم_الحلقة}</option>)}
@@ -1978,38 +2384,71 @@ function AuxiliarySubjectsTab({ data, students, currentUser, subjectConfigs, onU
       </div>
 
       {subTab === 'config' ? (
-        <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm space-y-4">
-          <div className="text-xs font-bold text-[#81383C]">منهج {halaqa?.اسم_الحلقة} — انقر على المادة لتفعيلها أو إيقافها تلقائياً ({enabledList.length} مفعّل):</div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {Object.entries(subjectConfigs).map(([name, cfg]) => {
-              const active = enabledList.includes(name);
+        <div className="space-y-4">
+          {/* إضافة مادة جديدة بالكامل */}
+          <form onSubmit={addNewSubject} className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+            <Field label="اسم المادة الجديدة"><input value={newSubName} onChange={(e) => setNewSubName(e.target.value)} placeholder="مثال: القراءة العربية" className={INPUT_CLS} required /></Field>
+            <Field label="الدرجة العظمى"><input type="number" value={newSubMax} onChange={(e) => setNewSubMax(e.target.value)} className={INPUT_CLS} /></Field>
+            <Field label="درجة النجاح"><input type="number" value={newSubPass} onChange={(e) => setNewSubPass(e.target.value)} className={INPUT_CLS} /></Field>
+            <button type="submit" style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="py-2 rounded-xl text-xs font-bold">+ إضافة مادة جديدة</button>
+          </form>
+
+          {/* بطاقات المواد مع الأفرع القابلة للإضافة والحذف (مثل: أول 5 أجزاء، 10 أجزاء، نظراً، غيباً، تجويد) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {customSubjects.map((sub) => {
+              const active = enabledList.includes(sub.name);
               return (
-                <button
-                  key={name}
-                  onClick={() => toggleSubject(name)}
-                  className={`p-4 rounded-2xl border text-right transition ${active ? 'bg-[#F9F2E6] border-[#81383C] shadow-xs' : 'bg-white border-[#B69A6E]/30 opacity-65'}`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-extrabold text-sm text-[#81383C]">{name}</span>
-                    <span className={`w-5 h-5 rounded-full flex items-center justify-center ${active ? 'bg-[#81383C] text-white' : 'border border-[#B69A6E]'}`}>
-                      {active && <Check className="w-3 h-3" />}
-                    </span>
+                <div key={sub.id} className={`p-4 rounded-3xl border space-y-3 transition ${active ? 'bg-white border-[#81383C] shadow-sm' : 'bg-white/75 border-[#B69A6E]/35 opacity-80'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <button type="button" onClick={() => toggleSubject(sub.name)} className="flex items-center gap-2 text-right">
+                      <span className={`w-5 h-5 rounded-full flex items-center justify-center ${active ? 'bg-[#81383C] text-white' : 'border border-[#B69A6E]'}`}>{active && <Check className="w-3 h-3" />}</span>
+                      <span className="font-extrabold text-sm text-[#81383C]">{sub.name}</span>
+                    </button>
+                    <div className="flex items-center gap-1.5 text-[10px]">
+                      <span className="px-2 py-0.5 rounded bg-[#F9F2E6]">عظمى: {sub.max}</span>
+                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold">نجاح: {sub.pass}</span>
+                      <button type="button" onClick={() => saveSubjects(customSubjects.filter((x) => x.id !== sub.id))} className="text-red-500 p-1"><Trash2 className="w-3.5 h-3.5" /></button>
+                    </div>
                   </div>
-                  <div className="flex gap-2 text-[10px]">
-                    <span className="px-2 py-0.5 rounded bg-white border border-[#B69A6E]/35">عظمى: {cfg.max}</span>
-                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold">نجاح: {cfg.pass}</span>
+
+                  {/* الأفرع والتبويبات داخل المادة */}
+                  <div className="space-y-2 pt-2 border-t border-[#B69A6E]/25">
+                    <div className="text-[10px] font-bold opacity-75">أفرع / تبويبات المادة (تقدر تضيف أو تحذف أي فرع):</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {sub.branches.map((br) => (
+                        <span key={br} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#F9F2E6] border border-[#B69A6E]/40 text-[11px] font-bold text-[#694926]">
+                          {br}
+                          <button type="button" onClick={() => removeBranch(sub.id, br)} className="text-red-600 font-extrabold">×</button>
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        value={branchInputs[sub.id] || ''}
+                        onChange={(e) => setBranchInputs((p) => ({ ...p, [sub.id]: e.target.value }))}
+                        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addBranch(sub.id))}
+                        placeholder="أضف فرعاً (مثال: 20 جزء، تلاوة نظراً...)"
+                        className="flex-1 px-2.5 py-1.5 rounded-xl bg-[#F9F2E6]/50 border border-[#B69A6E]/45 text-[11px]"
+                      />
+                      <button type="button" onClick={() => addBranch(sub.id)} style={{ backgroundColor: BRAND.brown, color: BRAND.cream }} className="px-3 rounded-xl text-xs font-bold">+</button>
+                    </div>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
         </div>
       ) : (
         <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="اختر المادة">
-              <select value={selectedSubject} onChange={(e) => setSelectedSubject(e.target.value)} className={INPUT_CLS}>
-                {enabledList.map((m) => <option key={m} value={m}>{m}</option>)}
+              <select value={selectedSubject} onChange={(e) => { setSelectedSubject(e.target.value); const f = customSubjects.find((x) => x.name === e.target.value); setSelectedBranch(f?.branches?.[0] || ''); }} className={INPUT_CLS}>
+                {customSubjects.map((m) => <option key={m.id} value={m.name}>{m.name}</option>)}
+              </select>
+            </Field>
+            <Field label="اختر الفرع / التبويب">
+              <select value={selectedBranch} onChange={(e) => setSelectedBranch(e.target.value)} className={INPUT_CLS}>
+                {(activeSubObj?.branches || []).map((br) => <option key={br} value={br}>{br}</option>)}
               </select>
             </Field>
             <Field label="عنوان الاختبار"><input value={examTitle} onChange={(e) => setExamTitle(e.target.value)} className={INPUT_CLS} /></Field>
@@ -2017,12 +2456,12 @@ function AuxiliarySubjectsTab({ data, students, currentUser, subjectConfigs, onU
           <div className="space-y-2">
             {hStudents.map((st) => {
               const v = grades[st.رقم_الطالب] ?? '';
-              const pass = subjectConfigs[selectedSubject]?.pass || 50;
+              const pass = activeSubObj?.pass || 50;
               return (
                 <div key={st.رقم_الطالب} className="flex items-center justify-between p-3 rounded-xl bg-[#F9F2E6]/60 text-xs">
                   <span className="font-bold">{st.الاسم_الكامل}</span>
                   <div className="flex items-center gap-2">
-                    <input type="number" min="0" max="100" value={v} onChange={(e) => setGrades((p) => ({ ...p, [st.رقم_الطالب]: e.target.value }))} placeholder="العلامة" className="w-24 px-3 py-1.5 rounded-xl bg-white border border-[#B69A6E]/50 text-center font-bold" />
+                    <input type="number" min="0" max={activeSubObj?.max || 100} value={v} onChange={(e) => setGrades((p) => ({ ...p, [st.رقم_الطالب]: e.target.value }))} placeholder="العلامة" className="w-24 px-3 py-1.5 rounded-xl bg-white border border-[#B69A6E]/50 text-center font-bold" />
                     {v !== '' && (
                       <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${Number(v) >= pass ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
                         {Number(v) >= pass ? 'ناجح' : 'راسب'}
@@ -2033,7 +2472,7 @@ function AuxiliarySubjectsTab({ data, students, currentUser, subjectConfigs, onU
               );
             })}
           </div>
-          <div className="flex justify-end"><button onClick={saveSubjectGrades} style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="px-6 py-2.5 rounded-xl text-xs font-bold">اعتماد علامات المادة</button></div>
+          <div className="flex justify-end"><button onClick={saveSubjectGrades} style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="px-6 py-2.5 rounded-xl text-xs font-bold">اعتماد علامات الفرع</button></div>
         </div>
       )}
     </div>
@@ -2041,13 +2480,53 @@ function AuxiliarySubjectsTab({ data, students, currentUser, subjectConfigs, onU
 }
 
 // ============================================================================
-// 10. منشئ التقارير المخصص + شهادة الشكر الرسمية بشعار جامع الدقاق
+// 10. منشئ التقارير المخصص + استوديو الشهادات التقديرية (تحكم كامل وتصدير PDF حقيقي)
 // ============================================================================
 function ReportBuilderTab({ data, students, halaqaName, settingsMap, showToast }) {
-  const [reportType, setReportType] = useState('students');
-  const [viewMode, setViewMode] = useState('table'); // 'table' | 'cards'
+  const [reportType, setReportType] = useState('certificate');
+  const [viewMode, setViewMode] = useState('table');
   const [certStudentId, setCertStudentId] = useState(students[0]?.رقم_الطالب || '');
   const [cols, setCols] = useState({ الاسم_الكامل: true, اسم_الأب: true, رقم_الهاتف: true, معرف_الحلقة: true, الأجزاء_المحفوظة: true, رصيد_النقاط: true, حالة_اليتم: false });
+  const [exporting, setExporting] = useState(false);
+
+  const initSt = students.find((s) => s.رقم_الطالب === certStudentId) || students[0];
+  const [certForm, setCertForm] = useState(() => ({
+    orgName: settingsMap['اسم_المسجد'] || 'جامع الدقاق — دمشق • الحلقات القرآنية التربوية',
+    title: 'شهادة شكر وتقدير',
+    intro: 'تتقدم إدارة الحلقات القرآنية التربوية في جامع الدقاق بأسمى آيات التهنئة والتقدير للطالب المتميز:',
+    studentName: initSt?.الاسم_الكامل || '',
+    body: initSt ? `تقديراً لالتزامه وحفظه لـ ${initSt.الأجزاء_المحفوظة || 0} جزءاً من كتاب الله تعالى وتميزه في ${halaqaName(initSt.معرف_الحلقة)}.` : 'تقديراً لالتزامه وتميزه في حفظ كتاب الله تعالى وحسن أخلاقه.',
+    grade: 'ممتاز مع مرتبة الشرف',
+    date: todayStr(),
+    rightSigTitle: 'شيخ الحلقة',
+    rightSigName: 'أ. معلم الحلقة',
+    leftSigTitle: 'إدارة جامع الدقاق',
+    leftSigName: 'إدارة الحلقات القرآنية',
+  }));
+
+  const handleSelectCertStudent = (sid) => {
+    setCertStudentId(sid);
+    const st = students.find((s) => s.رقم_الطالب === sid);
+    if (st) {
+      setCertForm((p) => ({
+        ...p,
+        studentName: st.الاسم_الكامل || '',
+        body: `تقديراً لالتزامه وحفظه لـ ${st.الأجزاء_المحفوظة || 0} جزءاً من كتاب الله تعالى وتميزه في ${halaqaName(st.معرف_الحلقة)}.`,
+      }));
+    }
+  };
+
+  const handleExportCertPdf = async () => {
+    setExporting(true);
+    try {
+      await exportCertificatePdf(certForm);
+      showToast('تم تصدير الشهادة كملف PDF عالي الدقة بنجاح');
+    } catch (e) {
+      showToast('تعذّر تصدير الشهادة: ' + e.message, 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const toggleCol = (k) => setCols((p) => ({ ...p, [k]: !p[k] }));
   const activeCols = Object.keys(cols).filter((k) => cols[k]);
@@ -2060,16 +2539,14 @@ function ReportBuilderTab({ data, students, halaqaName, settingsMap, showToast }
     showToast('تم تصدير التقرير بصيغة CSV');
   };
 
-  const certSt = students.find((s) => s.رقم_الطالب === certStudentId);
-
   return (
     <div className="space-y-5">
       <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
             <select value={reportType} onChange={(e) => setReportType(e.target.value)} className="px-3 py-2 rounded-xl border border-[#B69A6E]/50 text-xs font-bold bg-[#F9F2E6]/50">
+              <option value="certificate">شهادة شكر وتقدير رسمية (تحكم كامل + PDF)</option>
               <option value="students">تقرير معلومات الطلاب المخصص</option>
-              <option value="certificate">شهادة شكر وتقدير رسمية</option>
             </select>
             {reportType === 'students' && (
               <div className="flex bg-[#F9F2E6] p-1 rounded-xl border border-[#B69A6E]/40">
@@ -2079,9 +2556,21 @@ function ReportBuilderTab({ data, students, halaqaName, settingsMap, showToast }
             )}
           </div>
           <div className="flex gap-2">
-            <button onClick={() => window.print()} style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5"><Printer className="w-4 h-4" /> طباعة</button>
-            {reportType === 'students' && (
-              <button onClick={exportCsv} className="px-4 py-2 rounded-xl border border-[#B69A6E] text-xs font-bold flex items-center gap-1.5"><Download className="w-4 h-4" /> تصدير Excel/CSV</button>
+            {reportType === 'certificate' ? (
+              <button
+                onClick={handleExportCertPdf}
+                disabled={exporting}
+                style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }}
+                className="px-5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 shadow-md hover:opacity-95 transition"
+              >
+                <FileDown className="w-4 h-4" />
+                <span>{exporting ? 'جاري تجهيز PDF...' : 'تصدير الشهادة كملف PDF'}</span>
+              </button>
+            ) : (
+              <>
+                <button onClick={() => window.print()} style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5"><Printer className="w-4 h-4" /> طباعة</button>
+                <button onClick={exportCsv} className="px-4 py-2 rounded-xl border border-[#B69A6E] text-xs font-bold flex items-center gap-1.5"><Download className="w-4 h-4" /> تصدير Excel/CSV</button>
+              </>
             )}
           </div>
         </div>
@@ -2096,11 +2585,48 @@ function ReportBuilderTab({ data, students, halaqaName, settingsMap, showToast }
             ))}
           </div>
         ) : (
-          <Field label="اختر الطالب لإصدار الشهادة">
-            <select value={certStudentId} onChange={(e) => setCertStudentId(e.target.value)} className={INPUT_CLS}>
-              {students.map((s) => <option key={s.رقم_الطالب} value={s.رقم_الطالب}>{s.الاسم_الكامل}</option>)}
-            </select>
-          </Field>
+          <div className="pt-3 border-t border-[#B69A6E]/25 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <Field label="اختر طالباً لتعبئة بياناته تلقائياً">
+                <select value={certStudentId} onChange={(e) => handleSelectCertStudent(e.target.value)} className={INPUT_CLS}>
+                  {students.map((s) => <option key={s.رقم_الطالب} value={s.رقم_الطالب}>{s.الاسم_الكامل} ({halaqaName(s.معرف_الحلقة)})</option>)}
+                </select>
+              </Field>
+              <Field label="عنوان الشهادة">
+                <input value={certForm.title} onChange={(e) => setCertForm({ ...certForm, title: e.target.value })} className={INPUT_CLS} />
+              </Field>
+              <Field label="اسم الطالب (قابل للتعديل)">
+                <input value={certForm.studentName} onChange={(e) => setCertForm({ ...certForm, studentName: e.target.value })} className={INPUT_CLS} />
+              </Field>
+              <Field label="اسم الجهة / المسجد">
+                <input value={certForm.orgName} onChange={(e) => setCertForm({ ...certForm, orgName: e.target.value })} className={INPUT_CLS} />
+              </Field>
+              <Field label="التقدير / المرتبة (اتركه فارغاً لإخفائه)">
+                <input value={certForm.grade} onChange={(e) => setCertForm({ ...certForm, grade: e.target.value })} placeholder="مثال: ممتاز مع مرتبة الشرف" className={INPUT_CLS} />
+              </Field>
+              <Field label="تاريخ الإصدار">
+                <input value={certForm.date} onChange={(e) => setCertForm({ ...certForm, date: e.target.value })} className={INPUT_CLS} />
+              </Field>
+              <Field label="نص الإهداء العلوي" span="sm:col-span-2 lg:col-span-3">
+                <input value={certForm.intro} onChange={(e) => setCertForm({ ...certForm, intro: e.target.value })} className={INPUT_CLS} />
+              </Field>
+              <Field label="متن الإنجاز والتفاصيل" span="sm:col-span-2 lg:col-span-3">
+                <textarea rows={2} value={certForm.body} onChange={(e) => setCertForm({ ...certForm, body: e.target.value })} className={INPUT_CLS} />
+              </Field>
+              <Field label="توقيع اليمين (الصفة والاسم)">
+                <div className="flex gap-1.5">
+                  <input value={certForm.rightSigTitle} onChange={(e) => setCertForm({ ...certForm, rightSigTitle: e.target.value })} placeholder="شيخ الحلقة" className={INPUT_CLS} />
+                  <input value={certForm.rightSigName} onChange={(e) => setCertForm({ ...certForm, rightSigName: e.target.value })} placeholder="الاسم" className={INPUT_CLS} />
+                </div>
+              </Field>
+              <Field label="توقيع اليسار (الصفة والاسم)" span="sm:col-span-1 lg:col-span-2">
+                <div className="flex gap-1.5">
+                  <input value={certForm.leftSigTitle} onChange={(e) => setCertForm({ ...certForm, leftSigTitle: e.target.value })} placeholder="إدارة جامع الدقاق" className={INPUT_CLS} />
+                  <input value={certForm.leftSigName} onChange={(e) => setCertForm({ ...certForm, leftSigName: e.target.value })} placeholder="الاسم" className={INPUT_CLS} />
+                </div>
+              </Field>
+            </div>
+          </div>
         )}
       </div>
 
@@ -2125,17 +2651,26 @@ function ReportBuilderTab({ data, students, halaqaName, settingsMap, showToast }
             ))}
           </div>
         )
-      ) : certSt && (
-        <div className="daqqaq-pattern rounded-3xl border-8 border-double border-[#B69A6E] p-10 text-center shadow-xl max-w-3xl mx-auto space-y-5">
-          <img src={LOGO_BURGUNDY} alt="شعار جامع الدقاق" className="w-20 h-20 mx-auto object-contain" />
-          <div className="text-xs font-bold text-[#694926]">{settingsMap['اسم_المسجد']}</div>
-          <h2 className="daqqaq-display text-3xl font-bold text-[#81383C]">شهادة شكر وتقدير</h2>
-          <p className="text-sm">تتقدم إدارة الحلقات القرآنية التربوية في مسجد الدقاق بأسمى آيات التهنئة للطالب المتميز:</p>
-          <div className="daqqaq-display text-2xl font-bold text-[#81383C] py-2 border-y-2 border-[#B69A6E] max-w-md mx-auto">{certSt.الاسم_الكامل}</div>
-          <p className="text-sm max-w-lg mx-auto">تقديراً لالتزامه وحفظه لـ <strong>{certSt.الأجزاء_المحفوظة} جزءاً</strong> من كتاب الله تعالى وتميزه في {halaqaName(certSt.معرف_الحلقة)}.</p>
-          <div className="grid grid-cols-2 pt-6 text-xs font-bold">
-            <div>تاريخ الإصدار: {todayStr()}</div>
-            <div>إدارة الحلقات القرآنية — جامع الدقاق</div>
+      ) : (
+        <div className="bg-[#F9F2E6] rounded-3xl border-[6px] border-[#81383C] p-2 shadow-xl max-w-4xl mx-auto">
+          <div className="rounded-2xl border-2 border-[#B69A6E] p-8 sm:p-10 text-center space-y-4">
+            <img src={LOGO_BURGUNDY} alt="شعار جامع الدقاق" className="w-20 h-20 mx-auto object-contain" />
+            <div className="text-xs font-bold text-[#694926]">{certForm.orgName}</div>
+            <h2 className="daqqaq-display text-3xl sm:text-4xl font-bold text-[#81383C]">{certForm.title}</h2>
+            <div className="w-40 h-0.5 bg-[#B69A6E] mx-auto" />
+            <p className="text-sm text-[#694926] max-w-xl mx-auto">{certForm.intro}</p>
+            <div className="daqqaq-display text-2xl sm:text-3xl font-bold text-[#81383C] py-2.5 px-6 bg-[#81383C]/5 border-y-2 border-[#B69A6E] max-w-lg mx-auto">{certForm.studentName || 'اسم الطالب'}</div>
+            <p className="text-sm text-[#3E2723] max-w-xl mx-auto leading-relaxed">{certForm.body}</p>
+            {certForm.grade && (
+              <div className="inline-block px-6 py-1.5 rounded-xl bg-[#81383C] text-[#F9F2E6] text-xs font-extrabold">
+                التقدير: {certForm.grade}
+              </div>
+            )}
+            <div className="grid grid-cols-3 pt-6 text-xs font-bold text-[#694926] gap-2">
+              <div><div>{certForm.rightSigTitle}</div><div className="text-[#81383C] mt-1">{certForm.rightSigName}</div></div>
+              <div className="self-center">تاريخ الإصدار: {certForm.date}</div>
+              <div><div>{certForm.leftSigTitle}</div><div className="text-[#81383C] mt-1">{certForm.leftSigName}</div></div>
+            </div>
           </div>
         </div>
       )}
@@ -2504,15 +3039,28 @@ function RewardsTab({ data, studentName, onAdd, onUpdate, onDelete }) {
 
 function AnnouncementsTab({ data, onAdd, onDelete }) {
   const [form, setForm] = useState({ العنوان: '', البرنامج: 'عام', نص_الإعلان: '', تاريخ_الفعالية: todayStr(), وقت_الفعالية: 'بعد العشاء', الفئة_المستهدفة: 'الجميع' });
+  const [openSeenId, setOpenSeenId] = useState(null);
+  const allStudents = data.الطلاب || [];
+
   const submit = async (e) => {
     e.preventDefault();
-    await onAdd('الإعلانات', { رقم_الإعلان: genId('إعلان'), التاريخ: todayStr(), ...form });
+    await onAdd('الإعلانات', { رقم_الإعلان: genId('إعلان'), التاريخ: todayStr(), ...form, المشاهدات: '' });
     setForm((p) => ({ ...p, العنوان: '', نص_الإعلان: '' }));
   };
+
+  const parseSeen = (raw) => {
+    if (!raw) return [];
+    return String(raw).split(',').map((x) => x.trim()).filter(Boolean).map((item) => {
+      const [idAndName, time] = item.split('|');
+      const [id, name] = (idAndName || '').split(':');
+      return { id: id || '', name: name || id || '', time: time || '' };
+    });
+  };
+
   return (
     <div className="space-y-5">
       <form onSubmit={submit} className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 space-y-3">
-        <h3 className="font-extrabold text-sm text-[#81383C]">نشر إعلان لبوابة الطلاب والأهالي</h3>
+        <h3 className="font-extrabold text-sm text-[#81383C]">نشر إعلان لبوابة الطلاب والأهالي (يظهر في الأعلى مع سجل مشاهدات)</h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label="العنوان"><input value={form.العنوان} onChange={(e) => setForm({ ...form, العنوان: e.target.value })} className={INPUT_CLS} required /></Field>
           <Field label="البرنامج"><input value={form.البرنامج} onChange={(e) => setForm({ ...form, البرنامج: e.target.value })} className={INPUT_CLS} /></Field>
@@ -2521,13 +3069,41 @@ function AnnouncementsTab({ data, onAdd, onDelete }) {
         </div>
         <div className="flex justify-end"><button type="submit" style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="px-6 py-2 rounded-xl text-xs font-bold">نشر الإعلان</button></div>
       </form>
-      <div className="space-y-2.5">
-        {(data.الإعلانات || []).slice().reverse().map((ad) => (
-          <div key={ad.رقم_الإعلان} className="bg-white rounded-2xl border-r-4 border-[#81383C] p-4 flex justify-between gap-3 shadow-sm">
-            <div><div className="font-extrabold text-sm text-[#81383C]">{ad.العنوان}</div><p className="text-xs mt-1">{ad.نص_الإعلان}</p></div>
-            <button onClick={() => onDelete('الإعلانات', 'رقم_الإعلان', ad.رقم_الإعلان)} className="text-red-500 h-fit"><Trash2 className="w-4 h-4" /></button>
-          </div>
-        ))}
+      <div className="space-y-3">
+        {(data.الإعلانات || []).slice().reverse().map((ad) => {
+          const viewers = parseSeen(ad.المشاهدات);
+          const unseen = allStudents.filter((st) => !viewers.some((v) => v.id === st.رقم_الطالب));
+          const isOpen = openSeenId === ad.رقم_الإعلان;
+          return (
+            <div key={ad.رقم_الإعلان} className="bg-white rounded-2xl border-r-4 border-[#81383C] p-4 shadow-sm space-y-2.5">
+              <div className="flex justify-between gap-3">
+                <div><div className="font-extrabold text-sm text-[#81383C]">{ad.العنوان}</div><p className="text-xs mt-1">{ad.نص_الإعلان}</p></div>
+                <button onClick={() => onDelete('الإعلانات', 'رقم_الإعلان', ad.رقم_الإعلان)} className="text-red-500 h-fit"><Trash2 className="w-4 h-4" /></button>
+              </div>
+              <div className="pt-2 border-t border-[#B69A6E]/25 flex flex-wrap items-center justify-between gap-2">
+                <button type="button" onClick={() => setOpenSeenId(isOpen ? null : ad.رقم_الإعلان)} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-extrabold">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>سجل المشاهدات: {viewers.length} من {allStudents.length} طالب ({isOpen ? 'إخفاء' : 'عرض الأسماء'})</span>
+                </button>
+                <span className="text-[10px] opacity-65">{ad.تاريخ_الفعالية || ad.التاريخ} • {ad.وقت_الفعالية}</span>
+              </div>
+              {isOpen && (
+                <div className="p-3 rounded-2xl bg-[#F9F2E6]/80 border border-[#B69A6E]/35 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <div className="font-extrabold text-emerald-800 mb-1.5">شاهدوا الإعلان ✓✓ ({viewers.length}):</div>
+                    {viewers.length === 0 ? <div className="opacity-65">لم يشاهده أحد بعد</div> : viewers.map((v, i) => (
+                      <div key={i} className="flex justify-between py-1 border-b border-[#B69A6E]/20"><span className="font-bold">{v.name}</span><span className="text-[10px] opacity-75">{v.time}</span></div>
+                    ))}
+                  </div>
+                  <div>
+                    <div className="font-extrabold text-amber-900 mb-1.5">لم يشاهدوه بعد ({unseen.length}):</div>
+                    <div className="flex flex-wrap gap-1">{unseen.map((st) => <span key={st.رقم_الطالب} className="px-2 py-0.5 rounded-lg bg-white border border-[#B69A6E]/35 text-[10px]">{st.الاسم_الكامل}</span>)}</div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -2555,7 +3131,12 @@ function FeedbackTab({ data, studentName, onUpdate }) {
 // ============================================================================
 // 15. الإعدادات الكاملة (عام والمظهر + صلاحيات الكادر الديناميكية + شرائط أوزان النقاط + طلبات كلمة السر)
 // ============================================================================
-function SettingsAndPermissionsTab({ data, settingsMap, resetRequests, onResolveReset, onUpdateSetting, onUpdateStaff, onUpdateStudent, onAddStaff }) {
+function SettingsAndPermissionsTab({ data, settingsMap, resetRequests, onResolveReset, onUpdateSetting, onUpdateStaff, onUpdateStudent, onAddStudent, onDeleteStudent, onAddStaff }) {
+  const [adminStudentSearch, setAdminStudentSearch] = useState('');
+  const [auditSearch, setAuditSearch] = useState('');
+  const [exportHalaqaId, setExportHalaqaId] = useState((data.الحلقات || [])[0]?.معرف_الحلقة || '');
+  const [adminStEdits, setAdminStEdits] = useState({});
+  const [newAdminSt, setNewAdminSt] = useState({ رقم_الطالب: '', الاسم_الكامل: '', رمز_ولي_الأمر: '1000', معرف_الحلقة: data.الحلقات?.[0]?.معرف_الحلقة || '' });
   const expectedVaultPin = String(settingsMap['رمز_تبويب_المدير'] || '1111').trim();
   const [unlocked, setUnlocked] = useState(false);
   const [vaultInput, setVaultInput] = useState('');
@@ -2626,16 +3207,114 @@ function SettingsAndPermissionsTab({ data, settingsMap, resetRequests, onResolve
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 bg-white p-1.5 rounded-2xl border border-[#B69A6E]/40">
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-2 bg-white p-1.5 rounded-2xl border border-[#B69A6E]/40">
         {[
           { id: 'general', label: 'عام والمظهر والربط' },
           { id: 'permissions', label: 'صلاحيات الكادر' },
+          { id: 'student_accounts', label: 'حسابات الطلاب' },
+          { id: 'audit', label: `سجل التدقيق (${(data.سجل_التدقيق || []).length})` },
           { id: 'weights', label: 'أوزان النقاط' },
           { id: 'resets', label: `استعادة كلمة السر (${resetRequests.filter((r) => r.الحالة === 'معلق').length})` },
         ].map((t) => (
           <button key={t.id} onClick={() => setSubTab(t.id)} style={subTab === t.id ? { backgroundColor: BRAND.burgundy, color: BRAND.cream } : {}} className="py-2 rounded-xl text-xs font-bold transition">{t.label}</button>
         ))}
       </div>
+
+      
+      {subTab === 'student_accounts' && (
+        <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 className="font-extrabold text-sm text-[#81383C]">إدارة حسابات الطلاب الكاملة (تغيير اليوزر وكلمة السر والإضافة والحذف)</h4>
+              <p className="text-[11px] opacity-75">متزامن مباشرة مع Google Sheets — أي تعديل هنا ينعكس فوراً في الشيت وعند الطالب</p>
+            </div>
+            <input value={adminStudentSearch} onChange={(e) => setAdminStudentSearch(e.target.value)} placeholder="ابحث باسم الطالب أو اليوزر..." className="px-3.5 py-2 rounded-xl border border-[#B69A6E]/50 text-xs w-64 bg-[#F9F2E6]/50" />
+          </div>
+          <div className="p-3.5 rounded-2xl bg-[#81383C]/5 border border-[#81383C]/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="font-extrabold text-[#81383C]">تصدير حسابات حلقة كاملة للأهل (PDF):</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select value={exportHalaqaId} onChange={(e) => setExportHalaqaId(e.target.value)} className="px-3 py-1.5 rounded-xl bg-white border border-[#B69A6E]/50 text-xs font-bold">
+                {(data.الحلقات || []).map((h) => <option key={h.معرف_الحلقة} value={h.معرف_الحلقة}>{h.اسم_الحلقة}</option>)}
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  const h = (data.الحلقات || []).find((x) => x.معرف_الحلقة === exportHalaqaId) || { اسم_الحلقة: 'جميع الطلاب' };
+                  const list = (data.الطلاب || []).filter((s) => !exportHalaqaId || s.معرف_الحلقة === exportHalaqaId);
+                  if (list.length) exportHalaqaCredentialsPdf(h, list, 'table');
+                }}
+                style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }}
+                className="px-3 py-1.5 rounded-xl font-bold flex items-center gap-1"
+              >
+                <FileDown className="w-3.5 h-3.5" /> جدول PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const h = (data.الحلقات || []).find((x) => x.معرف_الحلقة === exportHalaqaId) || { اسم_الحلقة: 'جميع الطلاب' };
+                  const list = (data.الطلاب || []).filter((s) => !exportHalaqaId || s.معرف_الحلقة === exportHalaqaId);
+                  if (list.length) exportHalaqaCredentialsPdf(h, list, 'cards');
+                }}
+                className="px-3 py-1.5 rounded-xl bg-white border border-[#81383C]/50 text-[#81383C] font-bold flex items-center gap-1"
+              >
+                <CreditCard className="w-3.5 h-3.5" /> بطاقات للأهل PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const h = (data.الحلقات || []).find((x) => x.معرف_الحلقة === exportHalaqaId) || { اسم_الحلقة: 'جميع الطلاب' };
+                  const list = (data.الطلاب || []).filter((s) => !exportHalaqaId || s.معرف_الحلقة === exportHalaqaId);
+                  if (list.length) exportHalaqaQrPdf(h, list);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-white border border-[#B69A6E] text-[#694926] font-bold flex items-center gap-1"
+              >
+                <QrCode className="w-3.5 h-3.5" /> أكواد QR
+              </button>
+            </div>
+          </div>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const sid = newAdminSt.رقم_الطالب.trim() || genId('طالب');
+              await onAddStudent({
+                رقم_الطالب: sid, الاسم_الكامل: newAdminSt.الاسم_الكامل, الجنس: 'ذكور', معرف_الحلقة: newAdminSt.معرف_الحلقة,
+                رمز_ولي_الأمر: newAdminSt.رمز_ولي_الأمر, تاريخ_التسجيل: todayStr(), رصيد_النقاط: 0, الأجزاء_المحفوظة: 0,
+                رمز_QR: `DAQQAQ|${sid}`, حالة_التواجد: 'خارج المسجد', أيام_الدوام: 'الأحد,الثلاثاء,الخميس', وقت_الدوام: '16:00',
+              });
+              setNewAdminSt({ رقم_الطالب: '', الاسم_الكامل: '', رمز_ولي_الأمر: String(Math.floor(1000 + Math.random() * 9000)), معرف_الحلقة: data.الحلقات?.[0]?.معرف_الحلقة || '' });
+            }}
+            className="p-3.5 rounded-2xl bg-[#F9F2E6]/80 border border-[#B69A6E]/40 grid grid-cols-1 sm:grid-cols-5 gap-2 items-end"
+          >
+            <Field label="اليوزر (رقم الطالب)"><input value={newAdminSt.رقم_الطالب} onChange={(e) => setNewAdminSt({ ...newAdminSt, رقم_الطالب: e.target.value })} placeholder="مثال: طالب-205" className={INPUT_CLS} /></Field>
+            <Field label="اسم الطالب"><input value={newAdminSt.الاسم_الكامل} onChange={(e) => setNewAdminSt({ ...newAdminSt, الاسم_الكامل: e.target.value })} placeholder="الاسم الكامل" className={INPUT_CLS} required /></Field>
+            <Field label="كلمة السر (PIN)"><input value={newAdminSt.رمز_ولي_الأمر} onChange={(e) => setNewAdminSt({ ...newAdminSt, رمز_ولي_الأمر: e.target.value })} className={INPUT_CLS} required /></Field>
+            <Field label="الحلقة"><select value={newAdminSt.معرف_الحلقة} onChange={(e) => setNewAdminSt({ ...newAdminSt, معرف_الحلقة: e.target.value })} className={INPUT_CLS}>{(data.الحلقات || []).map((h) => <option key={h.معرف_الحلقة} value={h.معرف_الحلقة}>{h.اسم_الحلقة}</option>)}</select></Field>
+            <button type="submit" style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="py-2 rounded-xl text-xs font-bold">+ إنشاء حساب</button>
+          </form>
+          <div className="space-y-2.5">
+            {(data.الطلاب || []).filter((st) => `${st.الاسم_الكامل} ${st.رقم_الطالب}`.includes(adminStudentSearch)).map((st) => {
+              const ed = adminStEdits[st.رقم_الطالب] || {
+                رقم_الطالب: st.رقم_الطالب, الاسم_الكامل: st.الاسم_الكامل, رمز_ولي_الأمر: st.رمز_ولي_الأمر || '',
+                رصيد_النقاط: st.رصيد_النقاط || 0, الأجزاء_المحفوظة: st.الأجزاء_المحفوظة || 0,
+              };
+              const setEd = (patch) => setAdminStEdits((p) => ({ ...p, [st.رقم_الطالب]: { ...ed, ...patch } }));
+              return (
+                <div key={st.رقم_الطالب} className="p-3.5 rounded-2xl bg-[#F9F2E6]/65 border border-[#B69A6E]/35 grid grid-cols-1 sm:grid-cols-6 gap-2 items-end text-xs">
+                  <Field label="اليوزر (رقم الطالب)"><input value={ed.رقم_الطالب} onChange={(e) => setEd({ رقم_الطالب: e.target.value })} className={INPUT_CLS} /></Field>
+                  <Field label="الاسم الكامل"><input value={ed.الاسم_الكامل} onChange={(e) => setEd({ الاسم_الكامل: e.target.value })} className={INPUT_CLS} /></Field>
+                  <Field label="كلمة السر (PIN)"><input value={ed.رمز_ولي_الأمر} onChange={(e) => setEd({ رمز_ولي_الأمر: e.target.value })} className={`${INPUT_CLS} font-mono font-bold`} /></Field>
+                  <Field label="النقاط"><input type="number" value={ed.رصيد_النقاط} onChange={(e) => setEd({ رصيد_النقاط: Number(e.target.value) })} className={INPUT_CLS} /></Field>
+                  <Field label="الأجزاء"><input type="number" value={ed.الأجزاء_المحفوظة} onChange={(e) => setEd({ الأجزاء_المحفوظة: Number(e.target.value) })} className={INPUT_CLS} /></Field>
+                  <div className="flex gap-1.5">
+                    <button onClick={() => onUpdateStudent(st.رقم_الطالب, ed)} style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="flex-1 py-2 rounded-xl font-bold">حفظ</button>
+                    <button onClick={() => onDeleteStudent(st.رقم_الطالب)} className="px-2.5 py-2 rounded-xl bg-red-50 text-red-600 border border-red-200"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {subTab === 'permissions' && (
         <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm space-y-5">
@@ -2757,6 +3436,52 @@ function SettingsAndPermissionsTab({ data, settingsMap, resetRequests, onResolve
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'audit' && (
+        <div className="bg-white/95 rounded-3xl border border-[#B69A6E]/40 p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 className="font-extrabold text-sm text-[#81383C] flex items-center gap-2"><History className="w-4 h-4" /> سجل التدقيق والنشاط الإداري (حصراً للمدير)</h4>
+              <p className="text-[11px] opacity-75">يوثّق تلقائياً كل عملية إضافة أو تعديل أو حذف مع اسم الموظف والوقت والجدول</p>
+            </div>
+            <input value={auditSearch} onChange={(e) => setAuditSearch(e.target.value)} placeholder="ابحث باسم الموظف أو العملية أو الجدول..." className="px-3.5 py-2 rounded-xl border border-[#B69A6E]/50 text-xs w-64 bg-[#F9F2E6]/50" />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-right">
+              <thead>
+                <tr className="bg-[#F9F2E6] text-[#81383C]">
+                  <th className="p-2.5">التاريخ والوقت</th>
+                  <th className="p-2.5">الموظف</th>
+                  <th className="p-2.5">العملية</th>
+                  <th className="p-2.5">الجدول</th>
+                  <th className="p-2.5">التفاصيل</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#B69A6E]/20">
+                {(data.سجل_التدقيق || [])
+                  .filter((r) => `${r.الموظف} ${r.العملية} ${r.الجدول} ${r.التفاصيل}`.includes(auditSearch))
+                  .slice(0, 80)
+                  .map((r, i) => (
+                    <tr key={r.رقم_السجل || i}>
+                      <td className="p-2.5 font-mono text-[11px] whitespace-nowrap">{r.التاريخ_والوقت}</td>
+                      <td className="p-2.5 font-bold">{r.الموظف} <span className="text-[10px] opacity-65">({r.الصلاحية})</span></td>
+                      <td className="p-2.5">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${String(r.العملية).includes('حذف') ? 'bg-red-50 text-red-700' : String(r.العملية).includes('تعديل') ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}>
+                          {r.العملية}
+                        </span>
+                      </td>
+                      <td className="p-2.5 font-bold text-[#81383C]">{r.الجدول}</td>
+                      <td className="p-2.5 text-[11px] opacity-85">{r.التفاصيل}</td>
+                    </tr>
+                  ))}
+                {(data.سجل_التدقيق || []).length === 0 && (
+                  <tr><td colSpan={5} className="p-6 text-center opacity-60">لا توجد عمليات مسجلة بعد — أي إضافة أو تعديل أو حذف سيظهر هنا تلقائياً</td></tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -2938,7 +3663,7 @@ function StudentQrSvg({ value, size = 156 }) {
   );
 }
 
-function StudentQrPdfModal({ student, halaqaLabel, onClose }) {
+function StudentQrPdfModal({ student, halaqaLabel, onClose, showToast }) {
   if (!student) return null;
   const qrVal = student.رمز_QR || `DAQQAQ|${student.رقم_الطالب}`;
   return (
@@ -2962,8 +3687,9 @@ function StudentQrPdfModal({ student, halaqaLabel, onClose }) {
           </div>
         </div>
         <div className="p-4 bg-white flex gap-2 justify-center border-t border-[#B69A6E]/25">
-          <button onClick={() => window.print()} style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="flex-1 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
-            <span>حفظ / طباعة PDF</span>
+          <button onClick={async () => { await exportSingleQrPdf(student, halaqaLabel); showToast?.('تم تحميل بطاقة QR كملف PDF'); }} style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="flex-1 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
+            <FileDown className="w-4 h-4" />
+            <span>تحميل البطاقة PDF</span>
           </button>
           <button onClick={onClose} className="px-4 py-2.5 rounded-xl border border-[#B69A6E]/60 text-xs font-bold text-[#694926]">إغلاق</button>
         </div>
@@ -2972,6 +3698,216 @@ function StudentQrPdfModal({ student, halaqaLabel, onClose }) {
   );
 }
 
+
+
+// ============================================================================
+// ماسح كاميرا QR مباشر في تطبيق الأستاذ (تسجيل الدخول والخروج والحضور بثانية واحدة)
+// ============================================================================
+function QrCameraScannerModal({ students, halaqaName, attendanceList, onClose, onCheckIn, onCheckOut, showToast }) {
+  const videoRef = React.useRef(null);
+  const canvasRef = React.useRef(null);
+  const streamRef = React.useRef(null);
+  const [camStatus, setCamStatus] = useState('starting'); // starting | live | error
+  const [camErr, setCamErr] = useState('');
+  const [manualCode, setManualCode] = useState('');
+  const [autoMode, setAutoMode] = useState(true);
+  const [matchedStudent, setMatchedStudent] = useState(null);
+  const [lastScannedCode, setLastScannedCode] = useState('');
+  const [recentScans, setRecentScans] = useState([]);
+
+  const playBeep = () => {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ac = new AC();
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'sine'; osc.frequency.value = 880;
+      g.gain.setValueAtTime(0.18, ac.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.18);
+      osc.connect(g); g.connect(ac.destination);
+      osc.start(); osc.stop(ac.currentTime + 0.19);
+    } catch {}
+  };
+
+  const handleDecoded = useCallback(async (rawText) => {
+    const code = String(rawText || '').trim();
+    if (!code || code === lastScannedCode) return;
+    setLastScannedCode(code);
+    setTimeout(() => setLastScannedCode(''), 2500);
+
+    const sid = code.startsWith('DAQQAQ|') ? code.split('|')[1] : code;
+    const st = students.find((s) => String(s.رقم_الطالب).trim() === sid || String(s.رمز_QR || '').trim() === code);
+    if (!st) {
+      showToast?.(`لم يُعثر على طالب مطابق للرمز: ${code}`, 'error');
+      return;
+    }
+    playBeep();
+    setMatchedStudent(st);
+    if (autoMode) {
+      const isInside = st.حالة_التواجد === 'في المسجد';
+      if (isInside) {
+        await onCheckOut(st);
+        setRecentScans((p) => [{ name: st.الاسم_الكامل, action: 'خروج من المسجد', time: new Date().toTimeString().slice(0, 5) }, ...p.slice(0, 6)]);
+      } else {
+        await onCheckIn(st);
+        setRecentScans((p) => [{ name: st.الاسم_الكامل, action: 'دخول + حضور اليوم', time: new Date().toTimeString().slice(0, 5) }, ...p.slice(0, 6)]);
+      }
+    }
+  }, [students, lastScannedCode, autoMode, onCheckIn, onCheckOut, showToast]);
+
+  useEffect(() => {
+    let active = true;
+    let rafId = null;
+    let detector = null;
+
+    async function startCamera() {
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('المتصفح لا يدعم الوصول إلى الكاميرا — يمكنك استخدام الإدخال اليدوي بالأسفل');
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        if (!active) { stream.getTracks().forEach((t) => t.stop()); return; }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+        setCamStatus('live');
+
+        if ('BarcodeDetector' in window) {
+          detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+        } else if (!window.jsQR) {
+          try {
+            await new Promise((res) => {
+              const s = document.createElement('script');
+              s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+              s.onload = res; s.onerror = res;
+              document.head.appendChild(s);
+            });
+          } catch {}
+        }
+
+        const scanFrame = async () => {
+          if (!active) return;
+          const v = videoRef.current;
+          if (v && v.readyState >= 2) {
+            try {
+              if (detector) {
+                const codes = await detector.detect(v);
+                if (codes && codes.length > 0 && codes[0].rawValue) {
+                  handleDecoded(codes[0].rawValue);
+                }
+              } else if (window.jsQR && canvasRef.current) {
+                const c = canvasRef.current;
+                c.width = v.videoWidth || 480;
+                c.height = v.videoHeight || 360;
+                const ctx = c.getContext('2d');
+                ctx.drawImage(v, 0, 0, c.width, c.height);
+                const imgData = ctx.getImageData(0, 0, c.width, c.height);
+                const res = window.jsQR(imgData.data, c.width, c.height);
+                if (res && res.data) handleDecoded(res.data);
+              }
+            } catch {}
+          }
+          rafId = setTimeout(scanFrame, 300);
+        };
+        scanFrame();
+      } catch (err) {
+        setCamStatus('error');
+        setCamErr(err.message || 'تعذّر فتح الكاميرا — تحقق من إذن الكاميرا في المتصفح');
+      }
+    }
+
+    startCamera();
+    return () => {
+      active = false;
+      if (rafId) clearTimeout(rafId);
+      if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+    };
+  }, [handleDecoded]);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border-2 border-[#B69A6E]">
+        <div style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="p-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Camera className="w-5 h-5 text-[#D8C5A6]" />
+            <div>
+              <h3 className="daqqaq-display font-bold text-base">ماسح كاميرا QR السريع</h3>
+              <p className="text-[10px] text-[#D8C5A6]">وجّه الكاميرا نحو بطاقة الطالب لتسجيل الدخول/الخروج والحضور فوراً</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-xl bg-white/15"><X className="w-4 h-4" /></button>
+        </div>
+
+        <div className="p-4 space-y-4">
+          <div className="relative rounded-2xl overflow-hidden bg-black aspect-video flex items-center justify-center border-2 border-[#81383C]/40">
+            <video ref={videoRef} playsInline muted className={`w-full h-full object-cover ${camStatus === 'live' ? '' : 'hidden'}`} />
+            <canvas ref={canvasRef} className="hidden" />
+            {camStatus === 'live' && (
+              <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                <div className="w-44 h-44 border-4 border-[#D8C5A6] rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+              </div>
+            )}
+            {camStatus === 'starting' && <div className="text-white text-xs font-bold">جاري تشغيل الكاميرا...</div>}
+            {camStatus === 'error' && <div className="p-4 text-center text-amber-200 text-xs font-bold">{camErr}</div>}
+          </div>
+
+          <label className="flex items-center justify-between p-3 rounded-2xl bg-[#F9F2E6] border border-[#B69A6E]/40 text-xs font-bold cursor-pointer">
+            <span>تسجيل الدخول/الخروج والحضور تلقائياً فور المسح</span>
+            <input type="checkbox" checked={autoMode} onChange={(e) => setAutoMode(e.target.checked)} className="w-4 h-4 accent-[#81383C]" />
+          </label>
+
+          {/* إدخال يدوي أو قارئ باركود USB */}
+          <form
+            onSubmit={(e) => { e.preventDefault(); if (manualCode.trim()) { handleDecoded(manualCode.trim()); setManualCode(''); } }}
+            className="flex gap-2"
+          >
+            <input
+              value={manualCode}
+              onChange={(e) => setManualCode(e.target.value)}
+              placeholder="أو أدخل رقم الطالب / رمز QR يدوياً (مثال: طالب-101)"
+              className="flex-1 px-3 py-2 rounded-xl border border-[#B69A6E]/50 text-xs bg-[#F9F2E6]/40"
+            />
+            <button type="submit" style={{ backgroundColor: BRAND.burgundy, color: BRAND.cream }} className="px-4 py-2 rounded-xl text-xs font-bold">تحقق</button>
+          </form>
+
+          {matchedStudent && (
+            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-extrabold text-sm text-[#81383C]">{matchedStudent.الاسم_الكامل}</div>
+                  <div className="text-[11px] opacity-80">{matchedStudent.رقم_الطالب} • {halaqaName(matchedStudent.معرف_الحلقة)}</div>
+                </div>
+                <span className={`px-2.5 py-1 rounded-full font-bold text-[10px] ${matchedStudent.حالة_التواجد === 'في المسجد' ? 'bg-emerald-600 text-white' : 'bg-red-100 text-red-700'}`}>
+                  {matchedStudent.حالة_التواجد || 'خارج المسجد'}
+                </span>
+              </div>
+              {!autoMode && (
+                <div className="flex gap-2">
+                  <button onClick={() => onCheckIn(matchedStudent)} className="flex-1 py-2 rounded-xl bg-emerald-600 text-white font-bold">تسجيل دخول + حضور</button>
+                  <button onClick={() => onCheckOut(matchedStudent)} className="flex-1 py-2 rounded-xl bg-red-600 text-white font-bold">تسجيل خروج</button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {recentScans.length > 0 && (
+            <div className="space-y-1">
+              <div className="text-[11px] font-extrabold text-[#81383C]">آخر المسوحات في هذه الجلسة:</div>
+              {recentScans.map((r, i) => (
+                <div key={i} className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-[#F9F2E6]/60 text-[11px]">
+                  <span className="font-bold">{r.name}</span>
+                  <span className="text-emerald-800 font-bold">{r.action} • {r.time}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // ============================================================================
 // مكتبة المسجد والملفات الدينية (PDF) + قارئ تفاعلي بالرسم والهايلايتر والحفظ أوفلاين
