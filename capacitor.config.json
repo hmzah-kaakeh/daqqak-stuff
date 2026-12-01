@@ -3,6 +3,7 @@
   "appName": "إدارة ومعلمو جامع الدقاق",
   "webDir": "dist",
   "server": {
+    "url": "https://hmzah-kaakeh.github.io/daqqak-staff/",
     "androidScheme": "https"
   }
 }
