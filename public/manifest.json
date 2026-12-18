@@ -1,6 +1,6 @@
 {
-  "name": "إدارة ومعلمو جامع الدقاق",
-  "short_name": "معلمو الدقاق",
+  "name": "إدارة الدقاق",
+  "short_name": "إدارة الدقاق",
   "start_url": "./",
   "display": "standalone",
   "orientation": "portrait",

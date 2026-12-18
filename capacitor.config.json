@@ -1,6 +1,6 @@
 {
   "appId": "com.aldaqqaq.staff",
-  "appName": "إدارة ومعلمو جامع الدقاق",
+  "appName": "إدارة الدقاق",
   "webDir": "dist",
   "server": {
     "androidScheme": "https"
